@@ -215,6 +215,51 @@ DotProd/FP16 — that is the accepted trade-off of the native-only
 choice; Option A (multi-variant) remains the portable alternative in
 `docs/GGML_AND_EXEMPLARS.md`.
 
+A later cooled-device 4-label rerun (`bench/results/20261211-192858/`,
+now mirrored in `bench/RESULTS.md`; the session above is preserved
+under `bench/results/20261211-182616/`) added the all-variants builds
+(`scripts/build_ggml_allvariants.sh`): the loader picks
+`android_armv8.2_2` and, medians vs generic, prompt processing is
+native 1.39× / all-variants 1.74× / all-variants-nokleidi 1.62×,
+generation 1.25× / 1.29× / 1.43× — optimized ranges overlap each
+other, KleidiAI shows no consistent effect on this model/SoC, and
+every optimized build beats generic on prompt processing with
+non-overlapping ranges. See `docs/GGML_AND_EXEMPLARS.md` §3.
+
+### Draft contribution (not submitted): Termux all-variants patch
+
+[`contributions/termux-llama-cpp-allvariants/PR_DRAFT.md`](contributions/termux-llama-cpp-allvariants/PR_DRAFT.md)
+is a fact-separated draft Termux PR (evidence table with sources,
+benchmarks with ranges/method, explicit unknowns, CI test plan) plus
+[`llama-cpp-allvariants.patch`](contributions/termux-llama-cpp-allvariants/llama-cpp-allvariants.patch)
+(verified to apply to current Termux master `packages/llama-cpp/build.sh`):
+enable `GGML_CPU_ALL_VARIANTS=ON` on aarch64 and copy all
+`libggml-cpu*.so` variants. It has **not** been built with Termux's
+cross toolchain or submitted — CI must verify that (see Unknowns in
+the draft).
+
+### Faster builds via free GitHub Actions runners (parallel session)
+
+A parallel session ("Faster builds via free VMs",
+`ses_d9ab9c551ffecn7gX23Y7sh65N`, directory `~/Online-Build`) set up
+`.github/workflows/build-allvariants-android.yml`: free public-repo
+runners cross-compile the Android all-variants build with NDK r27c
+(benchmarks stay on-device; `GGML_NATIVE` builds cannot move because
+they probe the host CPU). Measured: cold compile 4m42s, warm
+(sccache GitHub cache, unchanged pin) **13s** compile / 55s whole job,
+vs ~9 min wall-clock locally while heat-loading the phone; artifact
+19 MB stripped in `bench/build-allvariants-cloud/` (independently
+re-audited here: loads `android_armv8.2_2`, no `libc++_shared`
+dependency). It also added `ci.yml` (x64+ARM), which caught two real
+portability bugs in this repo under strict `-std=c11` (both fixed in
+`7eeb79d`). Full measured results, rejected experiments (NDK caching,
+ARM runner, per-variant matrix), and the sccache cache-key trap:
+**[`docs/CLOUD_BUILD.md`](docs/CLOUD_BUILD.md)**. The cloud build is
+available in the benchmark harness as the `cloudallvariants` label.
+The repo is now on GitHub (`MuditJainRepos/processor-capability-check`,
+`main` at `0cf6aa3`); later local changes in this session are
+uncommitted (see `git status`).
+
 ## Caveats (all raised in the HN threads)
 
 - A level is a *floor*, not an optimum: `-march=x86-64-v4` code is

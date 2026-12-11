@@ -166,6 +166,55 @@ is why the generic build exists, and why the multi-variant score-and-pick
 design (ggml, Debian's v1–v4 llama.cpp packages, glibc-hwcaps) is the
 right pattern when a package ships to fleets.
 
+### Verification (2026-12-11): newest Termux package + all-variants build
+
+1. **Newest Termux package audited** (`llama-cpp 1.1.1-2`, downloaded
+   via `apt download`, not installed): its single `libggml-cpu.so`
+   *does* now contain KleidiAI kernels (428 DotProd, 320 i8mm, 2,551
+   SVE instructions; symbols `ggml_kleidiai_select_kernels_*`), so
+   selected MUL_MAT ops can dispatch to them at runtime. But the
+   stock ggml probes still return 0 (`ggml_cpu_has_dotprod` /
+   `ggml_cpu_has_fp16_va` → `mov w0, wzr; ret`) and FP16-vector
+   arithmetic is still 0 — the stock `vec_dot` kernels remain generic.
+   KleidiAI is a partial fix, not a substitute for variants.
+2. **All-variants builds verified on-device**
+   (`scripts/build_ggml_allvariants.sh`, Android system name +
+   processor forced so CMake selects the Android variant list;
+   KleidiAI ON and OFF trees). Per-variant audit matches expectations:
+   `armv8.0_1` = KleidiAI-only DotProd (428), `armv8.2_1` = +stock
+   SDOT (1,545 total), `armv8.2_2` = +FP16-vector (473),
+   `armv8.6_1` = +i8mm (604), `armv9.x` = +SVE (11,939 SVE ops).
+   Loader log on SM8250, both KleidiAI on and off:
+   `loaded CPU backend from .../libggml-cpu-android_armv8.2_2.so`
+   — score 7, exactly as predicted.
+3. **Performance (thermal caveat, then a cooled rerun):** all-variants
+   numbers taken immediately after compiling (~65 pp / ~26 tg t/s)
+   looked worse than the clean native run (90/40), and a same-session
+   comparison in a heat-throttled state (big cluster 67 °C, max freq
+   capped 2.42→1.86 GHz) put all builds within noise (pp 55–66,
+   tg 21–26) — the gap tracked device thermal state, not the build.
+   After an idle cool-down (46–50 °C), the full 4-label interleaved
+   rerun (`bench/results/20261211-192858/`, medians of 3 rounds,
+   ranges in `bench/RESULTS.md`) gave:
+
+   | Test (t4) | generic | native | allvariants (+KleidiAI) | nokleidi |
+   |---|--:|--:|--:|--:|
+   | prompt | 49.7 t/s | 69.2 (1.39×) | 86.6 (1.74×) | 80.7 (1.62×) |
+   | generation | 25.8 t/s | 32.3 (1.25×) | 33.2 (1.29×) | 36.8 (1.43×) |
+
+   Every optimized build beats generic on prompt processing with
+   non-overlapping ranges (generic max 54.2 < native min 60.7 t/s);
+   generation ranges overlap more (memory-bound). Among the three
+   optimized builds the ranges overlap substantially and KleidiAI
+   shows **no consistent effect** (+7% median pp, −10% tg) — i.e.
+   neither the KleidiAI-on slowdown feared earlier nor a clear
+   KleidiAI win on this model/SoC; the loader-picked
+   `android_armv8.2_2` variant matches or exceeds the
+   device-specific native build within noise, which is the result a
+   Termux all-variants PR needs. (The earlier 3-label session,
+   `bench/results/20261211-182616/`, gave generic 57.7/32.9 vs
+   native 90.4/40.2 t/s — same conclusion, hotter absolutes.)
+
 ## 4. Limits of this audit
 
 - Instruction *presence* ≠ hot-path use (OpenSSL's SVE paths are compiled
