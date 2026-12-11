@@ -169,3 +169,43 @@ practical optimum. GPU offload needs *both* a Termux vulkan-loader that
 finds the system driver *and* a fix for the ggml-vulkan crash — after
 which the `-ngl` sweep benchmark (full offload vs hybrid split) becomes
 worth running. Until then, do not promise GPU speedups on this combo.
+
+**Root causes pinpointed and fix submitted (2026-12-11, gdb + standalone
+probes):**
+
+1. BDA segfault: ggml enables buffer device addressing from the Vulkan 1.2
+   feature bit but never enables `VK_KHR_buffer_device_address` (required
+   on this Vulkan 1.1 device), and the core-name `vkGetBufferDeviceAddress`
+   trampoline from the Android loader jumps to a null driver dispatch
+   entry (pc=0 in `ggml_vk_create_buffer` during tensor load), while the
+   `...KHR` alias works (standalone probe returns a valid address).
+2. Timeline segfault: ggml-vulkan creates timeline semaphores
+   unconditionally (`ggml_vk_create_timeline_semaphore`, device events),
+   but this device exposes neither the Vulkan 1.2 feature nor
+   `VK_KHR_timeline_semaphore` — the Android loader reports instance
+   version 1.3 while the device is 1.1, so the existing instance-version
+   check passes. Crash was pc=0 in `waitSemaphores` during tensor load at
+   `-ngl >= 1`. Also, the first-device fallback re-added unsupported
+   devices regardless of `ggml_vk_device_is_supported`.
+
+Fix submitted as ggml-org/llama.cpp#34420 (fork branch
+`vulkan-android-bda-timeline-fix`, one file): enable
+`VK_KHR_buffer_device_address` when supported, prefer the KHR entry point
+in the dispatcher, require timeline semaphore support (feature or KHR
+extension) in `ggml_vk_device_is_supported`, and make the fallback respect
+that check. Before: segfaults at tensor load (both `-ngl 0` and `-ngl 1`
+paths). After: backend declines the device, CPU fallback completes,
+exit 0 at `-ngl 0` and `-ngl 99`.
+
+Remaining separate issue: with only the BDA part applied locally,
+execution reached compute and then failed with
+`createComputePipeline: ErrorUnknown` for `matmul_quant_f32_f16acc_aligned_1`
+(Q4_K_M prompt path). That matches the specialization-constant failure
+class already tracked upstream in #28635 (Adreno 830, `mul_mat_vec_q4_k`
+family; works without `VkSpecializationInfo`, fails with it at
+`BLOCK_SIZE >= 32`; Turnip unaffected); an Adreno 650 data point was added
+there. The shaderc-version theory in that issue was retracted by its
+author (byte-identical SPIR-V across NDKs), so cloud/codespace rebuilds
+do not change this — and a codespace (x86, no Adreno GPU) cannot repro
+any of these driver bugs anyway. Local incremental rebuilds (~50 s for
+ggml-vulkan) remain the right loop for this device-specific work.
