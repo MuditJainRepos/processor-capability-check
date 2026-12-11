@@ -1,5 +1,5 @@
 diff --git a/packages/llama-cpp/build.sh b/packages/llama-cpp/build.sh
-index 5401428..bae1144 100644
+index 5401428..6ef51e3 100644
 --- a/packages/llama-cpp/build.sh
 +++ b/packages/llama-cpp/build.sh
 @@ -3,7 +3,7 @@ TERMUX_PKG_DESCRIPTION="LLM inference in C/C++"
@@ -11,11 +11,20 @@ index 5401428..bae1144 100644
  TERMUX_PKG_SRCURL="https://github.com/ggml-org/llama.cpp/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz"
  TERMUX_PKG_SHA256=fc070bab744397dba8bff7caf1b14346ff6305418da6a456ac5b74e293e4ed7b
  TERMUX_PKG_AUTO_UPDATE=true
-@@ -44,12 +44,13 @@ termux_step_pre_configure() {
+@@ -17,6 +17,7 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+ -DLLAMA_BUILD_IS_DEV=OFF
+ -DGGML_BACKEND_DL=ON
+ -DGGML_BACKEND_DIR=$TERMUX_PREFIX/lib
++-DGGML_NATIVE=OFF
+ -DGGML_LTO=ON
+ -DGGML_OPENMP=OFF
+ -DGGML_VULKAN=ON
+@@ -43,13 +44,13 @@ termux_step_pre_configure() {
+ 	fi
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DVulkan_LIBRARY=${_libvulkan}"
  	if [[ "$TERMUX_ARCH" == "aarch64" ]]; then
- 		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_CPU_KLEIDIAI=ON"
-+		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON"
+-		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_CPU_KLEIDIAI=ON"
++		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_CPU_KLEIDIAI=ON -DGGML_CPU_ALL_VARIANTS=ON"
  	fi
  }
  

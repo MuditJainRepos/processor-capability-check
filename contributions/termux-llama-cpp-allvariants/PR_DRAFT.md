@@ -2,8 +2,14 @@
 
 **Status: SUBMITTED as termux/termux-packages#34111 on 2026-12-11**
 (https://github.com/termux/termux-packages/pull/34111), from fork
-branch `MuditJainRepos:enhance-llama-cpp-all-variants`. Termux CI
-result pending at submission time — see the PR. Prepared from
+branch `MuditJainRepos:enhance-llama-cpp-all-variants`. As of
+2026-12-11 the PR is **draft** (set while addressing reviewer
+SjnExe's comments: commits squashed to a single commit `8913caa`,
+`-DGGML_NATIVE=OFF` moved to the top-level args) pending the
+fork-Actions Termux build test (fork test PR:
+MuditJainRepos/termux-packages#1; fork workflows need the one-time
+"Enable workflows" click in the fork's Actions tab). Termux CI
+result pending — see the PR. Prepared from
 measurements on one device (details and limits below). The patch itself is
 [`llama-cpp-allvariants.patch`](llama-cpp-allvariants.patch) (verified to
 apply cleanly to today's master `packages/llama-cpp/build.sh`).
@@ -30,10 +36,12 @@ runner-verified evidence reserved for a follow-up).
 The change is in `packages/llama-cpp/build.sh`:
 
 1. `TERMUX_PKG_REVISION=2` → `3`
-2. In `termux_step_pre_configure()` on aarch64 append
-   `-DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON` next to the existing
-   `-DGGML_CPU_KLEIDIAI=ON` (native explicitly off: it is incompatible
-   with BACKEND_DL and must not depend on host probing)
+2. Top-level `TERMUX_PKG_EXTRA_CONFIGURE_ARGS`: add `-DGGML_NATIVE=OFF`
+   next to `-DGGML_BACKEND_DL=ON` (native explicitly off for all arches:
+   it is incompatible with BACKEND_DL and must not depend on host
+   probing — moved here per reviewer SjnExe). In
+   `termux_step_pre_configure()` on aarch64, append the combined
+   `-DGGML_CPU_KLEIDIAI=ON -DGGML_CPU_ALL_VARIANTS=ON`.
 3. `termux_step_post_make_install()`: copy `bin/libggml-cpu*.so`
    (all variants) instead of the single `bin/libggml-cpu.so` into
    `$TERMUX_PREFIX/lib` (already the compiled-in `GGML_BACKEND_DIR`)
