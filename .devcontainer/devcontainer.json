@@ -31,5 +31,6 @@
     }
   },
   "shutdownAction": "stopContainer",
-  "remoteUser": "vscode"
+  "remoteUser": "vscode",
+  "image": "mcr.microsoft.com/devcontainers/cpp:3-ubuntu-24.04"
 }
