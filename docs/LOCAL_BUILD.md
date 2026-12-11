@@ -138,13 +138,34 @@ ggml-vulkan already carries Adreno-specific tuning/workarounds
 (`QUALCOMM_ADRENO` arch configs, RMS-unroll disabled on the proprietary
 driver due to a miscompile, subgroup-add correction, FA register tuning).
 
-**Next experiment (pending, needs cooled device):** smoke + benchmark the
-existing termuxsim Vulkan build (`bench/build-termuxsim/bin/llama-bench`)
-against CPU all-variants best (86.6 pp / 33.2 tg t/s medians):
-`-ngl 99` full offload, an `-ngl` sweep for hybrid split (prompt/matmul on
-GPU vs decode/matvec on CPU SDOT is the hypothesized optimum — *hypothesis,
-unmeasured*), and OpenCL (`ggml-opencl` also built) as a third arm. Watch
-for Adreno first-run shader-compile stalls and shared CPU/GPU thermal
-throttling. Termux's shipped `libggml-vulkan.so` (26 MB) already exposes this
-backend to users passing `-ngl`; whether it initializes and wins on this
-driver is the open question.
+**Smoke tests (2026-12-11, termuxsim build, Qwen2.5-0.5B): GPU paths are
+currently blocked twice over — benchmark vs CPU was impossible because the
+Vulkan backend crashes before any compute:**
+
+1. *Stock Termux loader*: `$PREFIX/lib/libvulkan.so` is a 22 KB stub; the
+   stock `llama-bench` never loads the Vulkan backend at all (registry
+   silently skips it, CPU fallback runs fine: pp16 56.7 t/s stock vs
+   86.8 t/s termuxsim-CPU on the tiny test). Users passing `-ngl` on stock
+   Termux/Android currently get CPU anyway.
+2. *System loader forced* (shim dir with only `libvulkan.so` →
+   `/system/lib64/libvulkan.so`, `LD_LIBRARY_PATH=shim:build/bin`): backend
+   loads, reports `Adreno 650 | uma:1 fp16:1 warp:64 int dot:0 matrix:none`
+   (matching the probe exactly), then **segfaults during tensor loading —
+   even with `-ngl 0`**. Isolation: hiding `libggml-opencl.so` still
+   crashes; hiding `libggml-vulkan.so` runs perfectly. Root cause not yet
+   pinpointed (no debugger installed on device; candidates are a ggml-vulkan
+   Adreno-path bug vs proprietary-driver bug). This is a concrete upstream
+   bug report waiting to be filed with a minimal repro.
+3. *OpenCL*: ocl-icd finds no platform (Qualcomm ICD config via
+   `$PREFIX/etc/OpenCL/vendors` + `OCL_ICD_VENDORS` both ineffective —
+   likely Android linker-namespace restrictions on vendor libs), and
+   loading Qualcomm's `libOpenCL.so` directly fails at `dlopen` because
+   ggml-opencl binds `clCreateBufferWithProperties` (OpenCL 3.0), absent
+   in this older driver.
+
+Conclusion: on stock Termux + Adreno 650 proprietary driver, the CPU SDOT
+all-variants path is the only working accelerator path, and remains the
+practical optimum. GPU offload needs *both* a Termux vulkan-loader that
+finds the system driver *and* a fix for the ggml-vulkan crash — after
+which the `-ngl` sweep benchmark (full offload vs hybrid split) becomes
+worth running. Until then, do not promise GPU speedups on this combo.
