@@ -1,0 +1,51 @@
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -188,6 +188,7 @@
+         has_z24uint_s8uint = True,
+         tess_use_shared = True,
+         storage_16bit = True,
++        storage_8bit = True,
+         has_tex_filter_cubic = True,
+         has_separate_chroma_filter = True,
+         has_sample_locations = True,
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -1881,7 +1881,16 @@
+          nir_def_as_intrinsic(buffer);
+       assert(bindless->intrinsic == nir_intrinsic_bindless_resource_ir3);
+       nir_def *descriptor_idx = bindless->src[0].ssa;
+-      descriptor_idx = nir_iadd_imm(b, descriptor_idx, 1);
++      unsigned index_offset = 1;
++      bool is_8bit_access =
++         (intrin->intrinsic == nir_intrinsic_load_ssbo && intrin->def.bit_size == 8) ||
++         (intrin->intrinsic == nir_intrinsic_store_ssbo && intrin->src[0].ssa->bit_size == 8);
++      if (is_8bit_access && dev->physical_device->info->props.storage_16bit &&
++          !dev->physical_device->info->props.has_isam_v) {
++         /* Slots are [R16, R32, R8] here, so the R8 descriptor is at +2. */
++         index_offset = 2;
++      }
++      descriptor_idx = nir_iadd_imm(b, descriptor_idx, index_offset);
+       nir_def *new_buffer =
+          nir_bindless_resource_ir3(b, 32, descriptor_idx,
+                                    .desc_set = nir_intrinsic_desc_set(bindless),
+--- a/src/freedreno/vulkan/tu_descriptor_set.cc
++++ b/src/freedreno/vulkan/tu_descriptor_set.cc
+@@ -1137,13 +1137,12 @@
+     * 16-bit and 32-bit access through isam.v will of course only be functional
+     * when 16-bit storage is supported. */
+    assert(!info->props.has_isam_v || info->props.storage_16bit);
+-   /* Any configuration enabling 8-bit storage support will also provide 16-bit
+-    * storage support and 16-bit descriptors capable of 32-bit isam loads. This
+-    * indirectly ensures we won't need more than two descriptors for access of
+-    * any size.
++   /* Any configuration enabling 8-bit storage support will also provide
++    * 16-bit storage support. When the 16-bit descriptor cannot be used for
++    * 32-bit loads (no isam.v), a separate R32 descriptor sits between the
++    * R16 and R8 descriptors, for three descriptors in total.
+     */
+-   assert(!info->props.storage_8bit || (info->props.storage_16bit &&
+-                                       info->props.has_isam_v));
++   assert(!info->props.storage_8bit || info->props.storage_16bit);
+ 
+    unsigned num_descriptors = 1 +
+       COND(info->props.storage_16bit && !info->props.has_isam_v, 1) +
