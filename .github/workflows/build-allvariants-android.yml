@@ -10,6 +10,16 @@
 #
 # Cost: standard GitHub-hosted runners are free and unlimited in
 # public repositories. No secrets, no payment method involved.
+#
+# Speed notes (2026-12-11 research, see docs/CLOUD_BUILD.md):
+# - sccache with the GitHub Actions cache backend caches every
+#   translation unit keyed by source+flags+compiler, so rebuilds of
+#   an unchanged submodule pin are mostly cache hits + linking.
+#   Upstream llama.cpp CI uses plain ccache in the GH cache the
+#   same way (10 GB/repo is ample for this single job).
+# - setup-ndk's local-cache caches the NDK download in the GH cache.
+# - Actions are bumped to checkout@v7 / upload-artifact@v7
+#   (Node 24; Dependabot keeps them current, .github/dependabot.yml).
 
 name: Build llama.cpp Android all-variants (NDK cross-compile)
 
@@ -48,14 +58,18 @@ concurrency:
   group: android-allvariants-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  SCCACHE_GHA_ENABLED: "true"
+  SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
+
 jobs:
   build-allvariants-android:
     name: NDK cross-compile (arm64-v8a, all variants)
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
-    timeout-minutes: 180
+    timeout-minutes: 60
     steps:
       - name: Checkout (with llama.cpp submodule)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -64,13 +78,17 @@ jobs:
           git -C bench/llama.cpp-src rev-parse HEAD
           git -C bench/llama.cpp-src log -1 --format='%h %s'
 
-      - name: Install Android NDK r27c
+      - name: Install Android NDK r27c (cached)
         id: setup-ndk
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
+          local-cache: true
 
-      - name: Configure (CMake + NDK toolchain)
+      - name: Set up sccache (GitHub Actions cache backend)
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Configure (CMake + NDK toolchain + sccache launchers)
         env:
           NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
           ANDROID_API: ${{ inputs.android_api || '26' }}
@@ -83,6 +101,8 @@ jobs:
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM="android-${ANDROID_API}" \
             -DANDROID_STL=c++_static \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBUILD_SHARED_LIBS=ON \
             -DLLAMA_BUILD_TESTS=OFF \
             -DLLAMA_BUILD_EXAMPLES=OFF \
@@ -99,10 +119,10 @@ jobs:
         run: |
           set -o pipefail
           start=$(date +%s)
-          cmake --build bench/build-allvariants-cloud --target llama-bench -j 4 2>&1 | tee build.log
+          cmake --build bench/build-allvariants-cloud --target llama-bench -j "$(nproc)" 2>&1 | tee build.log
           elapsed=$(( $(date +%s) - start ))
-          echo "BUILD_SECONDS=$elapsed" >> "$GITHUB_STEP_SUMMARY"
           echo "Cloud build wall time: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+          sccache --show-stats >> "$GITHUB_STEP_SUMMARY" || true
           tail -5 build.log
 
       - name: Verify artifacts (arch + no libc++_shared dependency)
@@ -110,10 +130,15 @@ jobs:
           NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
+          case "$(uname -m)" in
+            x86_64) NDK_HOST=x86_64 ;;
+            aarch64) NDK_HOST=aarch64 ;;
+            *) echo "unknown host arch $(uname -m)"; exit 1 ;;
+          esac
           cd bench/build-allvariants-cloud/bin
           ls -lh libggml-cpu-*.so llama-bench
           file libggml-cpu-android_armv8.2_2.so llama-bench
-          READELF="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          READELF="$NDK_PATH/toolchains/llvm/prebuilt/linux-$NDK_HOST/bin/llvm-readelf"
           echo "--- NEEDED entries (llama-bench) ---"
           "$READELF" -d llama-bench | grep NEEDED || true
           echo "--- NEEDED entries (libggml-cpu-android_armv8.2_2.so) ---"
@@ -131,13 +156,18 @@ jobs:
           NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
-          STRIP="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          case "$(uname -m)" in
+            x86_64) NDK_HOST=x86_64 ;;
+            aarch64) NDK_HOST=aarch64 ;;
+            *) echo "unknown host arch $(uname -m)"; exit 1 ;;
+          esac
+          STRIP="$NDK_PATH/toolchains/llvm/prebuilt/linux-$NDK_HOST/bin/llvm-strip"
           cd bench/build-allvariants-cloud/bin
           "$STRIP" --strip-unneeded llama-bench libggml*.so libllama*.so
           ls -lh | head -20
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: llama-bench-android-allvariants
           path: bench/build-allvariants-cloud/bin/

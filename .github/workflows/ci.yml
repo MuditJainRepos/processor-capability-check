@@ -1,0 +1,50 @@
+# CI for this project's own C code (separate from the heavyweight
+# llama.cpp cross-compile in build-allvariants-android.yml, which
+# only runs when the submodule pin or that workflow changes --
+# the same PR-vs-master separation upstream llama.cpp CI uses).
+
+name: CI (project code)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "bench/**"
+      - ".github/workflows/build-allvariants-android.yml"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: make test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+
+      - name: Build, run, and build lib
+        run: |
+          set -euo pipefail
+          make test
+          make lib
+
+      - name: glibc-hwcaps layout demo (x86-64 only)
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          set -euo pipefail
+          make hwcaps-layout
+          ls -lh build/hwcaps/x86-64-v*/
