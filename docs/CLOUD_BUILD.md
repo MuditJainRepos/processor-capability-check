@@ -60,4 +60,4 @@ Two workflow runs (`48793474039`, `48794548793`, `ubuntu-24.04`):
   `llama-bench -p 64 -n 16 -t 4 -r 1` run exits 0 and loads
   `libggml-cpu-android_armv8.2_2.so` as expected on SM8250.
   (Smoke numbers are not comparable to `bench/RESULTS.md`, which
-  uses `-p 512 -n 128 -r 5`-style interleaved rounds.)
+  uses `-p 512 -n 128 -r 3`, 3 interleaved rounds.)
