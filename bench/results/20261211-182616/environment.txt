@@ -1,0 +1,8 @@
+date: 2026-12-11T18:26:16+05:30
+uname: Linux localhost 4.19.157-perf+ #1 SMP PREEMPT Wed Jun 11 16:36:16 CST 2025 aarch64 Android
+model: /data/data/com.termux/files/home/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  /data/data/com.termux/files/home/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp
+cpufreq (cpu0,cpu4): 1612800 1958400
+params: threads=4 rounds=3 reps=3 prompt=512 gen=128

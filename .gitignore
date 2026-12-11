@@ -1,0 +1,12 @@
+# local build artifacts
+/build/
+__pycache__/
+*.log
+
+# bench: llama.cpp source is a git submodule pinned in .gitmodules;
+# per-variant build trees are large and regenerable
+# (scripts/build_ggml_variants.sh, .github/workflows/), raw results kept.
+/bench/build-generic/
+/bench/build-native/
+/bench/build-allvariants/
+/bench/build-allvariants-cloud/
