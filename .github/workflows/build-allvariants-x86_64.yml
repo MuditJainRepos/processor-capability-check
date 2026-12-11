@@ -1,0 +1,82 @@
+# Test (not shipped config): build ggml's x86_64 all-variants ladder on a
+# free GitHub x64 runner and verify each variant library really contains
+# the instructions its name promises, plus which backend the loader picks
+# on the runner CPU. Also compile-checks the Vulkan+OpenCL backend
+# combination (compile only -- runners have no usable GPU stack here).
+#
+# This answers the "x86_64 not tested" unknown in
+# contributions/termux-llama-cpp-allvariants/PR_DRAFT.md. It does NOT
+# test Termux's Android/x86_64 cross-build (Bionic sysroot), which only
+# Termux CI can test.
+name: Build llama.cpp x86_64 all-variants (test)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-allvariants-x86_64.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build \
+            libvulkan-dev glslangValidator spirv-tools \
+            ocl-icd-opencl-dev
+
+      - name: Show runner CPU
+        run: grep -m1 "model name" /proc/cpuinfo; grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E "avx512|avx2|avx_vnni|amx" | sort -u | head -20 || true
+
+      - name: Configure (all variants, Vulkan+OpenCL compile check)
+        run: |
+          cmake -S bench/llama.cpp-src -B build-x86 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=ON \
+            -DGGML_BACKEND_DL=ON \
+            -DGGML_CPU_ALL_VARIANTS=ON \
+            -DGGML_NATIVE=OFF \
+            -DGGML_VULKAN=ON \
+            -DGGML_OPENCL=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_TOOLS=ON
+
+      - name: Build llama-bench + Vulkan/OpenCL backends
+        run: cmake --build build-x86 -j"$(nproc)" --target llama-bench ggml-vulkan ggml-opencl
+
+      - name: Audit variant libraries (expected instructions per variant)
+        run: |
+          set -e
+          ls -lh build-x86/bin/libggml-cpu-*.so
+          check() { # file, mnemonic-regex, label
+            n=$(objdump -d --no-show-raw-insn "$1" | grep -c -E "$2" || true)
+            echo "$3: $4 count=$n ($1)"
+            test "$n" -gt 0
+          }
+          check build-x86/bin/libggml-cpu-haswell.so    'vfmadd.*ps|vfmadd.*pd' "haswell FMA"
+          check build-x86/bin/libggml-cpu-skylakex.so   'zmm'                    "skylakex AVX512 zmm regs"
+          check build-x86/bin/libggml-cpu-icelake.so    'vpdpbusd|vpermb'        "icelake VNNI/VBMI"
+          check build-x86/bin/libggml-cpu-zen4.so       'vpdpbusd|vpermb'        "zen4 VNNI/VBMI"
+          check build-x86/bin/libggml-cpu-sse42.so      'pcmpestri|pcmpgtq'      "sse42 baseline+"
+
+      - name: Loader pick on this runner CPU (no model needed)
+        run: |
+          timeout 60 ./build-x86/bin/llama-bench --list-devices 2>&1 | tee loader-pick.log
+          grep "loaded CPU backend" loader-pick.log
+
+      - name: Upload summary
+        uses: actions/upload-artifact@v7
+        with:
+          name: x86_64-allvariants-audit
+          path: loader-pick.log
+          if-no-files-found: error
