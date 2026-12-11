@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L /* clock_gettime/CLOCK_MONOTONIC under -std=c11 */
 #include "cpu_level.h"
 #include "vec_lib.h"
 

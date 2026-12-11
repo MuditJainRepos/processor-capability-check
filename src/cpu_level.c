@@ -28,6 +28,7 @@
 #define HAVE_AARCH64_HWCAP 1
 #endif
 
+#ifndef HAVE_X86_CPUID /* only called on non-x86 paths in cpu_detect() */
 static void set_brand_from_proc_cpuinfo(char *dst, size_t dstlen)
 {
     FILE *f = fopen("/proc/cpuinfo", "r");
@@ -56,6 +57,7 @@ static void set_brand_from_proc_cpuinfo(char *dst, size_t dstlen)
     }
     fclose(f);
 }
+#endif /* !HAVE_X86_CPUID */
 
 #if HAVE_X86_CPUID
 static uint64_t os_xcr0(void)
