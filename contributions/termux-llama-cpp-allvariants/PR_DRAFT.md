@@ -1,4 +1,4 @@
-# Draft PR: termux-packages — llama-cpp: enable GGML_CPU_ALL_VARIANTS on aarch64 and x86_64
+# Draft PR: termux-packages — llama-cpp: enable ggml Android CPU variants on aarch64
 
 **Status: SUBMITTED as termux/termux-packages#34111 on 2026-12-11**
 (https://github.com/termux/termux-packages/pull/34111), from fork
@@ -9,33 +9,31 @@ measurements on one device (details and limits below). The patch itself is
 apply cleanly to today's master `packages/llama-cpp/build.sh`).
 
 **PR title (as submitted, after renaming for unambiguity):**
-`enhance(main/llama-cpp): enable GGML_CPU_ALL_VARIANTS on aarch64 and x86_64`
+`enhance(main/llama-cpp): enable ggml Android CPU variants on aarch64`
 
 ---
 
 ## Summary (plain version)
 
 Today the Termux `llama-cpp` package ships **one** generic CPU backend
-per arch (baseline ARMv8‑A on aarch64, baseline x86‑64 on x86_64). It runs
-everywhere, but it cannot use the DotProd/FP16 instructions present in
-most arm64 phones sold since ~2019 (nor AVX2/AVX‑512/AMX on x86). Upstream
-ggml already supports shipping **several** backend libraries (one per CPU
-class) and picking the best one at load time — including explicit Android
-and x86 variant ladders. This PR switches that on for aarch64 **and**
-x86_64; the loader (`GGML_BACKEND_DL`, already enabled) scoring already
-in the recipe does the rest. Old devices keep the baseline variant;
-newer devices automatically get the faster one. (Title/scope were
-expanded from an initial aarch64-only version after the x86 ladder was
-verified on a GitHub runner — see Unknowns §2.)
+(baseline ARMv8‑A on aarch64). It runs everywhere, but it cannot use the
+DotProd/FP16 instructions present in most arm64 phones sold since
+~2019. Upstream ggml already supports shipping **several** backend
+libraries (one per CPU class) and picking the best one at load time —
+including an explicit Android variant ladder. This PR switches that on
+for aarch64; the loader (`GGML_BACKEND_DL`, already enabled) scoring
+already in the recipe does the rest. Old devices keep the baseline
+variant; newer devices automatically get the faster one. **x86_64 is
+intentionally not changed here** (see Unknowns §2 for why, and the
+runner-verified evidence reserved for a follow-up).
 
-The change is in `packages/llama-cpp/build.sh` (2 commits in the PR):
+The change is in `packages/llama-cpp/build.sh`:
 
 1. `TERMUX_PKG_REVISION=2` → `3`
-2. In `termux_step_pre_configure()`: on aarch64 append
+2. In `termux_step_pre_configure()` on aarch64 append
    `-DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON` next to the existing
-   `-DGGML_CPU_KLEIDIAI=ON`; on x86_64 append the same
-   `-DGGML_NATIVE=OFF -DGGML_CPU_ALL_VARIANTS=ON` (native explicitly off:
-   it is incompatible with BACKEND_DL and must not depend on host probing)
+   `-DGGML_CPU_KLEIDIAI=ON` (native explicitly off: it is incompatible
+   with BACKEND_DL and must not depend on host probing)
 3. `termux_step_post_make_install()`: copy `bin/libggml-cpu*.so`
    (all variants) instead of the single `bin/libggml-cpu.so` into
    `$TERMUX_PREFIX/lib` (already the compiled-in `GGML_BACKEND_DIR`)
@@ -195,17 +193,19 @@ unmerged. This PR builds on that merged state.
    shader-gen toolchain, packaging steps) — e.g. upstream PR
    ggml-org/llama.cpp#26103 and issue #14464 show compiler-version
    edge cases for some ARM variant flags. **Termux CI build is the test.**
-2. **x86_64:** included in this PR (second commit) after testing the
-   x86 ladder on a free GitHub runner
-   (`.github/workflows/build-allvariants-x86_64.yml`, run 48805158486,
-   2026-12-11): all 14 variants configure/build, per-variant audit
-   passes (haswell FMA count=993, skylakex zmm count=13,076,
-   icelake/zen4 VNNI-VBMI count=1,201, sse42 SSSE3/SSE4.1 count=176),
-   Vulkan+OpenCL backends compile, and the loader picks
-   `sapphirerapids` on the runner's Xeon 6975P‑C. Termux clang also
-   cross-compiles AMX intrinsics for `x86_64-linux-android24`
-   (snippet emits `ldtilecfg`/`tdpbusd`). Not tested: Termux's
-   x86_64 Android (Bionic) cross-build — same CI-only category as #1.
+2. **x86_64 intentionally excluded from this PR:** (a) its Termux/Bionic
+   cross-build is untested — the x86 ladder was only verified on a free
+   GitHub Linux-gnu runner (`.github/workflows/build-allvariants-x86_64.yml`,
+   run 48805158486: all 14 variants build, audit haswell FMA=993 /
+   skylakex zmm=13,076 / icelake+zen4 VNNI=1,201 / sse42=176, loader
+   picks `sapphirerapids` on Xeon 6975P-C; Termux clang also
+   cross-compiles AMX for `x86_64-linux-android24`); bundling it could
+   block the proven aarch64 change if x86 CI fails. (b) Upstream x86
+   scoring still lacks OS XSAVE/XCR0 gating (issue #28328, PRs
+   #20388/#20940 open), so on masked hypervisors it could select
+   AVX-512 and SIGILL where today's baseline runs — a downgrade risk
+   AArch64/HWCAP selection does not have. Follow-up once Bionic CI
+   and/or upstream OS-gating land.
 3. **Fallback on a real baseline-only device** (ARMv8.0, no dotprod):
    selection logic now tested on-device via an `LD_PRELOAD` shim
    (`tools/mask_hwcap.c`) clearing HWCAP bits — masking FP16 alone
@@ -217,8 +217,11 @@ unmerged. This PR builds on that merged state.
    with Termux clang (`GGML_LTO=ON + GGML_CPU_KLEIDIAI=ON +
    GGML_CPU_ALL_VARIANTS=ON`, `bench/build-allvariants-lto`): builds
    clean, loader picks `android_armv8.2_2`, audit shows DotProd
-   1,953 / FP16-vec 473 instructions. Not yet tested in Termux's
-   cross-build configuration (see #1) or with Vulkan/OpenCL on.
+   1,953 / FP16-vec 473 instructions. The full recipe combo incl.
+   Vulkan+OpenCL+subprocess was also built on-device
+   (`scripts/build_termuxsim.sh`, 1,410 steps, loader picks
+   `armv8.2_2`); only Termux's cross-build configuration itself
+   remains CI-only (see #1).
 
 ## Test plan for CI / reviewer
 
