@@ -32,12 +32,19 @@ jobs:
             libvulkan-dev glslang-tools spirv-tools glslc spirv-headers \
             ocl-icd-opencl-dev
 
+      - name: Set up sccache (GitHub Actions cache backend)
+        uses: mozilla-actions/sccache-action@v0.0.11
+        env:
+          SCCACHE_GHA_ENABLED: "true"
+
       - name: Show runner CPU
         run: grep -m1 "model name" /proc/cpuinfo; grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -E "avx512|avx2|avx_vnni|amx" | sort -u | head -20 || true
 
       - name: Configure (all variants, Vulkan+OpenCL compile check)
         run: |
           cmake -S bench/llama.cpp-src -B build-x86 -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=ON \
             -DGGML_BACKEND_DL=ON \
@@ -60,14 +67,16 @@ jobs:
           ls -lh build-x86/bin/libggml-cpu-*.so
           check() { # file, mnemonic-regex, label
             n=$(objdump -d --no-show-raw-insn "$1" | grep -c -E "$2" || true)
-            echo "$3: $4 count=$n ($1)"
+            echo "$3 count=$n ($1)"
             test "$n" -gt 0
           }
           check build-x86/bin/libggml-cpu-haswell.so    'vfmadd.*ps|vfmadd.*pd' "haswell FMA"
           check build-x86/bin/libggml-cpu-skylakex.so   'zmm'                    "skylakex AVX512 zmm regs"
           check build-x86/bin/libggml-cpu-icelake.so    'vpdpbusd|vpermb'        "icelake VNNI/VBMI"
           check build-x86/bin/libggml-cpu-zen4.so       'vpdpbusd|vpermb'        "zen4 VNNI/VBMI"
-          check build-x86/bin/libggml-cpu-sse42.so      'pcmpestri|pcmpgtq'      "sse42 baseline+"
+          # NOTE: ggml's sse42 kernels do not emit pcmpestri (measured 0);
+          # SSSE3/SSE4.1 shuffles+blends are the realistic marker here.
+          check build-x86/bin/libggml-cpu-sse42.so      'pshufb|blendvps|dpps|pblendvb|roundps' "sse42 SSSE3/SSE4.1"
 
       - name: Loader pick on this runner CPU (no model needed)
         run: |
