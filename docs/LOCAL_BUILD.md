@@ -1,0 +1,150 @@
+# Local build speed on this phone: measured results, rejected alternatives, and the Vulkan question
+
+Device: Snapdragon SM8250 (Kryo 585: 4× silver ≤1.8 GHz, 3× gold ≤2.42 GHz,
+1× prime ≤3.19 GHz — `scaling_max_freq` observed 2419200 / 3187200), Termux on
+Android, ~5.6 GiB RAM. Sustained compiles thermally throttle (observed caps
+dropping to 1.86 / 2.36 GHz and junction sensors ≥85 °C during back-to-back
+builds). All numbers below are **measured on this device** unless labelled
+literature/estimate. Workload: llama.cpp `e43fe3b`, target `llama-common`
+(149 Ninja steps), generic flags identical to `scripts/build_ggml_variants.sh`.
+
+## Headline: ccache is the whole ballgame locally
+
+| Configuration | Wall time | Notes |
+|---|---:|---|
+| Generic, `CCACHE_DISABLE=1`, -j4 | **355.1 s** | cold compile, clean start (45.0 °C, caps nominal) |
+| Native flags, ccache warm, -j4 | **40.3 s** | 121 hits / 16 misses (native ggml-cpu TUs); clean start (47.1 °C) |
+| Generic, ccache (internal ggml rule), -j4 | 37.4 s | earlier run, cache populated from prior trees |
+| Generic, ccache, -j8 | 38.6 s | eight jobs buy nothing here (see below) |
+
+Ratio ≈ **8.8× wall-clock**. Two effects compound: cache hits avoid compiling,
+and a 40 s build finishes inside the burst thermal envelope while a 355 s
+build spends minutes throttled. Do not attribute the full 8.8× to hits alone
+(121 hits + 16 misses, uncontaminated starts both sides).
+
+Single-TU anchor: `common/arg.cpp.o` compiles in **~21 s** direct vs
+**0.14 s** (same build dir) / **0.24 s** (different build dir) on a ccache hit.
+That one TU is over half the critical path of the whole target — which is also
+why `-j8` ≈ `-j4`: after the first seconds, most cores idle waiting for the
+monster TUs. **Keep `-j4`** (scripts already default to it).
+
+Why cross-tree hits work in our workflow with zero configuration: upstream
+ggml CMake sets a global `RULE_LAUNCH_COMPILE=ccache` when `GGML_CCACHE=ON`
+(the default) and no explicit launcher is set
+(`ggml/src/CMakeLists.txt`). Generic/native/all-variants trees share identical
+global flags; arch flags are per-target on ggml-cpu only, so all shared TUs
+hit across trees. Verified: hits accumulate across different build dirs
+without `CCACHE_BASEDIR` (forcing `CCACHE_BASEDIR` actually *changed* the key
+and missed — rejected).
+
+Script hardening in this branch: `-DGGML_CCACHE=ON` is now passed explicitly
+in all three build scripts so a future upstream default flip can't silently
+uncache our builds.
+
+### Rejected after measurement
+
+- **mold linker**: `libllama-common.so` relink 0.19 s (mold) vs 0.21 s (lld,
+  warm; 0.47 s first/cold-cache run). Links are ~0.5% of build time; mold's
+  output was also larger (7.7 vs 7.0 MB). Note the installed mold 3.0.0 is
+  itself the new Rust rewrite — we already have a Rust linker when link time
+  matters (e.g. LLVM-scale links, not here).
+- **ccache depend mode**: monster-TU hit 0.08 s vs 0.24 s plain. Saves ~0.16 s
+  per hit, adds depfile-correctness caveats. Not worth it at our hit costs.
+- **Unity builds**: HN-measured on Inkscape (see below) — parallel ninja beats
+  unity at -O2/-O3 and crushes it incrementally. Locally it would fuse our
+  21 s monster TU into a larger serial unit. Rejected without building.
+- **PCH**: llama.cpp CMake exposes no PCH toggle (checked). Nothing to enable.
+
+### Thermal protocol for trustworthy local numbers
+
+Cool down until **both** max thermal-zone temp ≤52 °C **and** frequency caps
+are restored (`cpu4 scaling_max_freq == 2419200`, prime back to observed max).
+Temperature alone was insufficient: sensors read 47 °C while caps were still
+lowered, silently contaminating one run (45.5 s “warm ccache” that was really
+thermal + a parallel session's load, loadavg 22). Check `ps` for other
+sessions before timing builds on a shared device.
+
+Cloud comparison (other session, `docs/CLOUD_BUILD.md`): GitHub Actions +
+sccache warm compile **13 s** vs local warm 40 s for this target class — cloud
+remains the right place for cold/full builds; local ccache makes variant
+rebuilds cheap.
+
+## Other installed libraries: full audit found no second ggml
+
+Ran `tools/audit_libraries.py --all` over all of `$PREFIX/lib`
+(291 distinct libraries after symlink dedupe, >25 MiB skipped): **no other
+proven miss**. New flags were delegation false positives
+(`libk5crypto`, `libngtcp2_crypto_ossl` — both do crypto via OpenSSL;
+the tool already exempts gnutls/libssl for exactly this reason). Large
+low-NEON libraries (selinux, readline, ldns, p11-kit, gssapi) are
+scalar-by-nature. Spot-checks: pixman already carries 15,661 NEON vec ops;
+zlib's scalar `adler32` is upstream-faithful for release 1.4 (the NEON
+version exists only on unreleased `develop` — not a Termux omission);
+libpng's NEON filters are consistent with its CMake default-on aarch64.
+
+## Rust alternatives: checked, none adopted for this workload
+
+Device inventory: no `rustc`/`cargo`/`sccache`/`wild` installed; Termux apt
+offers binary `rust` 1.100.1 and `sccache` 0.21.0; no Cargo projects exist in
+this repo or `~/Online-Build`.
+
+| Tool | Verdict | Evidence |
+|---|---|---|
+| sccache (Rust) | Use in CI/cloud only (already done by the other session); keep ccache locally | Local-disk hits historically slower than ccache direct mode (manifest check + hardlinks); cold builds measured *slower than no cache* in a 2026 runners.io study (88–98 s vs 62 s). Its shared-cache advantage needs S3/GHA backends; the GHA backend only works inside Actions. |
+| wild linker (Rust) | Reject here | Not in Termux apt; needs a rustc we don't have (hours of on-device building to save ~0.02 s/link). Desktop benchmarks (mold's own, 2026) show mixed, filesystem-dependent results vs mold. |
+| Cranelift backend | Park | ~5–30% faster Rust *dev* codegen (Rust project goals, Feb 2026), nightly-only, slower runtime code, some missing features. Zero Rust projects here to apply it to. |
+| cachepot | Dead | Archived 2023, superseded by sccache. |
+| kache | Watch, don't adopt | New (v0.10, 2026): content-addressed store, reflink dedup across worktrees. Our cache is 93 MB — dedup solves a disk problem we don't have; ccache already shares objects across trees. |
+
+## Hacker News, last 2 years (from 2024-12-11)
+
+Filtered Algolia search (older viral threads excluded by request): mold 3.0
+Rust rewrite (HN 49963385), wild 0.6/0.9 updates (45343571, 48255221), kache
+(47457794), distributed sccache (46230859), Distributed ThinLTO (46886109),
+PCH-for-LLVM debate claiming 1.5–2× (46539967), unity-build-vs-regular
+Inkscape measurement (47604768), PGO: Redpanda −47% p99.9 latency / −15% CPU
+(48051707) and CachyOS distro PGO (50796052).
+
+Transfers to this device: none of the build-time ones beat Ninja + ccache +
+`-j4` + cloud offload (details in the session log; unity loses to parallel
+ninja at -O2/-O3 in that very article and incrementally by ~50×). The one
+untested recent-evidence item is **PGO for runtime**: Redpanda's gains come
+from frontend-bound server code (stalls 51%→38%); llama-bench here is NEON
+loops + memory-bound decode, so expected gain is small — but it is testable
+(instrumented build → on-device training run → rebuild → cooled interleaved
+bench per `bench/RESULTS.md` protocol). BOLT needs perf sampling that
+Android typically restricts; treat as blocked until proven otherwise.
+
+## Vulkan: probed capabilities and the open benchmark
+
+Probe: `tools/vkprobe.c` (this branch), built against
+`/system/lib64/libvulkan.so`, run with `LD_LIBRARY_PATH=/system/lib64`
+(Termux's RUNPATH otherwise loads Termux's loader stub, whose
+`vkCreateInstance` fails — a real trap for Termux Vulkan binaries too;
+Android's loader only exports Vulkan 1.0 symbols, 1.1+ via
+`vkGetInstanceProcAddr`).
+
+**Adreno 650, Vulkan 1.1.128, Qualcomm proprietary driver** (only device;
+no Turnip available, and ggml prefers proprietary anyway):
+
+- ✅ `shaderFloat16=1` → ggml FP16 shader paths **on**
+- ✅ subgroup width 64, all operations incl. clustered/ballot; subgroup-size-control ext present
+- ✅ unified memory (5.5 GiB heap = system RAM, host-visible types) → zero-copy buffers
+- ❌ `VK_KHR_shader_integer_dot_product` **absent** → DP4a quantized shaders off;
+  matvec uses unpack-based fallbacks (CPU has SDOT; GPU has no exposed equivalent)
+- ❌ cooperative matrix absent (ggml also gates it to Adreno Gen6+; 650 is Gen5)
+
+ggml-vulkan already carries Adreno-specific tuning/workarounds
+(`QUALCOMM_ADRENO` arch configs, RMS-unroll disabled on the proprietary
+driver due to a miscompile, subgroup-add correction, FA register tuning).
+
+**Next experiment (pending, needs cooled device):** smoke + benchmark the
+existing termuxsim Vulkan build (`bench/build-termuxsim/bin/llama-bench`)
+against CPU all-variants best (86.6 pp / 33.2 tg t/s medians):
+`-ngl 99` full offload, an `-ngl` sweep for hybrid split (prompt/matmul on
+GPU vs decode/matvec on CPU SDOT is the hypothesized optimum — *hypothesis,
+unmeasured*), and OpenCL (`ggml-opencl` also built) as a third arm. Watch
+for Adreno first-run shader-compile stalls and shared CPU/GPU thermal
+throttling. Termux's shipped `libggml-vulkan.so` (26 MB) already exposes this
+backend to users passing `-ngl`; whether it initializes and wins on this
+driver is the open question.

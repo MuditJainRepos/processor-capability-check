@@ -36,6 +36,7 @@ cmake -S "$ROOT/bench/llama.cpp-src" -B "$BDIR" -G Ninja \
     -DGGML_BACKEND_DIR="$BDIR/bin" \
     -DGGML_LTO=ON \
     -DGGML_OPENMP=OFF \
+    -DGGML_CCACHE=ON \
     -DGGML_VULKAN=ON \
     -DGGML_OPENCL=ON \
     -DGGML_CPU_KLEIDIAI=ON \

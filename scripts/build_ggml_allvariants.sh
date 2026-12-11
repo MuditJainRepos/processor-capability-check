@@ -33,6 +33,7 @@ build_one() {
         -DGGML_NATIVE=OFF \
         -DGGML_CPU_KLEIDIAI=$kleidi \
         -DGGML_OPENMP=OFF \
+        -DGGML_CCACHE=ON \
         -DGGML_VULKAN=OFF \
         -DLLAMA_BUILD_TESTS=OFF \
         -DLLAMA_BUILD_EXAMPLES=OFF \

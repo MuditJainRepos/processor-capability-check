@@ -35,6 +35,7 @@ build_one() {
         -DLLAMA_BUILD_TOOLS=ON \
         -DGGML_VULKAN=OFF \
         -DGGML_OPENMP=OFF \
+        -DGGML_CCACHE=ON \
         "$@"
     echo "=== building $name (llama-bench, -j$JOBS) ==="
     cmake --build "$bdir" --target llama-bench -j "$JOBS"
