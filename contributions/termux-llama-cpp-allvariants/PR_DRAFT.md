@@ -2,14 +2,16 @@
 
 **Status: SUBMITTED as termux/termux-packages#34111 on 2026-12-11**
 (https://github.com/termux/termux-packages/pull/34111), from fork
-branch `MuditJainRepos:enhance-llama-cpp-all-variants`. As of
-2026-12-11 the PR is **draft** (set while addressing reviewer
-SjnExe's comments: commits squashed to a single commit `8913caa`,
-`-DGGML_NATIVE=OFF` moved to the top-level args) pending the
-fork-Actions Termux build test (fork test PR:
-MuditJainRepos/termux-packages#1; fork workflows need the one-time
-"Enable workflows" click in the fork's Actions tab). Termux CI
-result pending — see the PR. Prepared from
+branch `MuditJainRepos:enhance-llama-cpp-all-variants`. Reviewer
+SjnExe's comments were addressed (commits squashed to a single
+commit `8913caa`, `-DGGML_NATIVE=OFF` moved to the top-level args).
+The fork-Actions Termux build test then **passed** (fork Packages
+run 48844758780 attempt 2, 2026-12-11: `build (aarch64)` success
+producing `llama-cpp_1.1.1-3_aarch64.deb`, `build (x86_64)` success,
+arm/i686/buildorder pass; attempt 1's aarch64 failure was a ghcr.io
+Docker-image pull `EOF` before compilation), and the PR was marked
+**ready for review**. Upstream Termux CI has not reported yet
+(maintainer-triggered). Prepared from
 measurements on one device (details and limits below). The patch itself is
 [`llama-cpp-allvariants.patch`](llama-cpp-allvariants.patch) (verified to
 apply cleanly to today's master `packages/llama-cpp/build.sh`).
