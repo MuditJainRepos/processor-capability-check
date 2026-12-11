@@ -216,3 +216,40 @@ author (byte-identical SPIR-V across NDKs), so cloud/codespace rebuilds
 do not change this — and a codespace (x86, no Adreno GPU) cannot repro
 any of these driver bugs anyway. Local incremental rebuilds (~50 s for
 ggml-vulkan) remain the right loop for this device-specific work.
+
+**Update path that works today: Mesa Turnip (MFAC) Vulkan 1.3, unrooted.**
+The stock proprietary stack is frozen (vendor API 30, device
+`apiVersion` 1.1.128, no APEX graphics update, no root), but the Adreno
+650 hardware itself runs Vulkan 1.3 under Mesa Turnip: both upstream
+`mesa-vulkan-icd-freedreno` 26.3.2 and MFAC Mesa 27-devel (Termux
+overlay, with a KGSL backend) enumerate `Turnip Adreno (TM) 650` at
+`apiVersion 1.3.363/1.3.368` via the generic Khronos loader
+(`VK_ICD_FILENAMES`), no install required for testing (extracted `.deb`s
+under tmp + `LD_LIBRARY_PATH`). Differences matter: upstream Turnip
+enumerates but loses the device on first submit against the stock KGSL
+kernel (it expects the MSM DRM winsys); MFAC's KGSL backend submits
+successfully. Turnip exposes timeline semaphores, buffer device
+addressing, FP16 and integer-dot-product, but not
+`storageBuffer8BitAccess` (which Mesa's compiler handles regardless).
+
+Measured on-device (Qwen2.5-0.5B Q4_K_M, termuxsim build, single runs,
+not yet the full cooled interleaved protocol):
+
+| Config | pp512 | tg128 | Note |
+|---|---:|---:|---|
+| CPU all-variants (reference medians) | 86.6 t/s | 33.2 t/s | `bench/RESULTS.md` |
+| Turnip MFAC, `-ngl 99` | 290 t/s | 2.7 t/s | decode latency-bound |
+| Turnip MFAC, `-ngl 0` | 266 t/s | 41.5 t/s | scheduler hybrid: prompt matmuls on GPU, decode stays on CPU |
+
+Full-offload decode cost is latency, not compute: ~100 ms fixed per token
+plus per-layer cost, unaffected by integer-dot on/off, CPU thread count,
+or async mode (all tested). At `-ngl 0` the scheduler's batch-size
+placement keeps batch-1 decode on CPU SDOT while large-batch prompt
+matmuls run on the GPU, which is the practical optimum found so far.
+Caveats: MFAC is a third-party Termux overlay fork (Mesa 27-devel
+snapshot), shader-compile warmup affects first runs, and a single
+9-second burst already reached 73.5 °C — publication-grade numbers still
+need the cooled interleaved protocol. Proper install path for repeatable
+use: `pkg install vulkan-loader-generic mfac-mesa` (verify apt picks the
+generic loader, not the `vulkan-loader-android` stub) plus
+`VK_ICD_FILENAMES` pointing at the MFAC ICD JSON.
