@@ -10,6 +10,9 @@
 # Termux CI can test.
 name: Build llama.cpp x86_64 all-variants (test)
 
+permissions:
+  contents: read
+
 on:
   workflow_dispatch:
   push:
