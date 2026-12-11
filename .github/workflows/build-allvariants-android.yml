@@ -19,7 +19,12 @@
 #   same way (10 GB/repo is ample for this single job).
 # - setup-ndk's local-cache was tried and REJECTED (2026-12-11):
 #   its cache restore lost the clang symlinks and broke configure.
-#   The plain NDK download takes ~26 s; not worth the risk.
+#   Instead, actions/cache below caches the toolcache NDK dir at
+#   its final path (so sccache keys are unchanged); keep only if a
+#   warm run proves the restore intact, else revert this step.
+# - ubuntu-24.04-arm runner option removed: setup-ndk errors with
+#   'Unsupported host "linux-arm64"'. ARM stays in ci.yml where
+#   native ARM testing works (and passes).
 # - Actions are bumped to checkout@v7 / upload-artifact@v7
 #   (Node 24; Dependabot keeps them current, .github/dependabot.yml).
 
@@ -45,7 +50,6 @@ on:
         type: choice
         options:
           - ubuntu-24.04
-          - ubuntu-24.04-arm
   push:
     branches: [main]
     paths:
@@ -80,7 +84,14 @@ jobs:
           git -C bench/llama.cpp-src rev-parse HEAD
           git -C bench/llama.cpp-src log -1 --format='%h %s'
 
-      - name: Install Android NDK r27c
+      - name: Restore cached NDK (toolcache path, exact key only)
+        id: ndk-cache
+        uses: actions/cache@v6
+        with:
+          path: /opt/hostedtoolcache/ndk
+          key: ndk-r27c-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install Android NDK r27c (skipped by setup-ndk if cache restored)
         id: setup-ndk
         uses: nttld/setup-ndk@v1
         with:
