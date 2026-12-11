@@ -1,0 +1,35 @@
+{
+  "name": "processor-capability-check - C++ + OpenCode",
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "installZsh": false,
+      "username": "vscode",
+      "userUid": "1000",
+      "userGid": "1000",
+      "upgradePackages": false,
+      "installOhMyZsh": false
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "bash -c 'command -v opencode >/dev/null || curl -fsSL https://opencode.ai/install | bash; ls ~/.opencode/bin/opencode 2>/dev/null && ~/.opencode/bin/opencode --version; git submodule update --init --depth 1 bench/llama.cpp-src || true'",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools-extension-pack",
+        "ms-vscode.cmake-tools"
+      ]
+    }
+  },
+  "forwardPorts": [
+    4096
+  ],
+  "portsAttributes": {
+    "4096": {
+      "label": "OpenCode serve (private)",
+      "visibility": "private",
+      "requireLocalPort": true
+    }
+  },
+  "shutdownAction": "stopContainer",
+  "remoteUser": "vscode"
+}
