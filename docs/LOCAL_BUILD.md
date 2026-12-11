@@ -253,3 +253,24 @@ need the cooled interleaved protocol. Proper install path for repeatable
 use: `pkg install vulkan-loader-generic mfac-mesa` (verify apt picks the
 generic loader, not the `vulkan-loader-android` stub) plus
 `VK_ICD_FILENAMES` pointing at the MFAC ICD JSON.
+
+**Correction (correctness check, same day): the Turnip numbers above are
+invalid as quality measurements.** Perplexity on MFAC Turnip is 151936.0
+(uniform-random; CPU reference 1.0274 on the same text), with and without
+integer-dot, and identical with the unpatched ggml-vulkan binary (so the
+#34420 patch is not the cause). `test-backend-ops -o MUL_MAT` on MFAC
+Turnip: all float types pass (bf16/f16/f32 185/185), while quantized
+types fail en masse (q6_K 29/29, iq/q1/q2/q3/mxfp4/nvfp4 ~100%, q4_K 4/55
+at the n=9 matmul shapes). Root cause narrowed: Turnip on Adreno 650
+reports `storageBuffer8BitAccess=false` and no `VK_KHR_8bit_storage`,
+while ggml's quantized shaders declare that capability; Mesa accepts
+pipeline creation but the packed loads compute garbage (float paths,
+which do not need 8-bit storage, are correct). Forcing wave64 via
+`FD_DEV_FEATURES=supports_double_threadsize=0` device-loses on both
+Turnip stacks. Upstream context: #33922 (Turnip a6xx integer-dot wrong
+results, Mesa ir3 bug), #33929 (Adreno 6xx Turnip decode 1.8 t/s on
+master vs 25 t/s with a local patch stack), #25734 (subgroupSize=128
+warptile bug, fixed for f16 mul_mm in #27726). Until quant correctness
+is fixed (in Mesa ir3, or by gating quant pipelines on the feature in
+ggml), CPU SDOT remains the only correct fast path on this device, and
+the 266/290 t/s prompt figures must not be cited as valid throughput.
