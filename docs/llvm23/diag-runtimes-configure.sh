@@ -19,9 +19,15 @@ echo "=== setup: tiny zlib build to populate standalone toolchain cache ==="
 tail -5 /tmp/zlib-build.log
 TC=$(ls -d /home/builder/.termux-build/_cache/android-r*-api-24-v0 2>/dev/null | head -1)
 CMAKE_BIN=$(ls -d /home/builder/.termux-build/_cache/cmake-*/bin/cmake 2>/dev/null | head -1)
+# zlib is a Make package, so the cmake download cache is not populated;
+# fall back to the builder image's system cmake/ninja for configure tests.
+[ -n "$CMAKE_BIN" ] || CMAKE_BIN=$(command -v cmake || true)
+GEN="Unix Makefiles"
+if command -v ninja >/dev/null 2>&1 || ls /home/builder/.termux-build/_cache/ninja-*/ninja >/dev/null 2>&1; then GEN="Ninja"; fi
 echo "TC=$TC"
-echo "CMAKE_BIN=$CMAKE_BIN"
-[ -n "$TC" ] && [ -n "$CMAKE_BIN" ] || { echo "FATAL: toolchain/cmake cache missing"; ls /home/builder/.termux-build/_cache/ 2>/dev/null; exit 1; }
+echo "CMAKE_BIN=$CMAKE_BIN GEN=$GEN"
+"$CMAKE_BIN" --version 2>/dev/null | head -1
+[ -n "$TC" ] && [ -n "$CMAKE_BIN" ] || { echo "FATAL: toolchain/cmake missing"; ls /home/builder/.termux-build/_cache/ 2>/dev/null; exit 1; }
 
 echo "=== download + extract LLVM 23.1.7 source ==="
 mkdir -p /tmp/llvm23/mainbuild/lib/clang/23 /tmp/llvm23/mainbuild/NATIVE/bin
@@ -60,7 +66,7 @@ run_variant() {
   local B=/tmp/llvm23/bins-$name
   rm -rf "$B"
   echo "===== VARIANT $name (linker='$linker' target=$target res=${#resflags[@]}) ====="
-  timeout 240 "$CMAKE_BIN" -GNinja \
+  timeout 240 "$CMAKE_BIN" -G "$GEN" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_ASM_COMPILER=$TC/bin/clang \
     -DCMAKE_C_COMPILER=$TC/bin/clang \
