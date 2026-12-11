@@ -1,0 +1,136 @@
+# Phase 1 POC (Online-Build): cross-compile llama.cpp's Android
+# all-variants CPU backends on a free GitHub-hosted runner with the
+# Android NDK, then download the artifacts to the phone and run the
+# existing local benchmark (scripts/run_benchmark.sh) unchanged.
+#
+# Why this is safe to move off-device: GGML_CPU_ALL_VARIANTS builds
+# each backend with explicit -march flags (see
+# ggml/src/ggml-cpu/CMakeLists.txt, ALL_VARIANTS branch) -- the host
+# CPU is never probed. GGML_NATIVE builds stay local for that reason.
+#
+# Cost: standard GitHub-hosted runners are free and unlimited in
+# public repositories. No secrets, no payment method involved.
+
+name: Build llama.cpp Android all-variants (NDK cross-compile)
+
+on:
+  workflow_dispatch:
+    inputs:
+      android_api:
+        description: Android API level to target
+        required: true
+        default: "26"
+        type: choice
+        options:
+          - "24"
+          - "26"
+          - "29"
+          - "34"
+      runner:
+        description: GitHub-hosted runner (host arch is irrelevant for a cross-compile)
+        required: true
+        default: ubuntu-24.04
+        type: choice
+        options:
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-allvariants-android.yml"
+      - "bench/llama.cpp-src"
+      - ".gitmodules"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-allvariants-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-allvariants-android:
+    name: NDK cross-compile (arm64-v8a, all variants)
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    steps:
+      - name: Checkout (with llama.cpp submodule)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Show pinned llama.cpp revision
+        run: |
+          git -C bench/llama.cpp-src rev-parse HEAD
+          git -C bench/llama.cpp-src log -1 --format='%h %s'
+
+      - name: Install Android NDK r27c
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-path-to-environment: false
+
+      - name: Configure (CMake + NDK toolchain)
+        env:
+          NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_API: ${{ inputs.android_api || '26' }}
+        run: |
+          set -euo pipefail
+          echo "NDK: $NDK_PATH"
+          cmake -S bench/llama.cpp-src -B bench/build-allvariants-cloud -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_PATH/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM="android-${ANDROID_API}" \
+            -DANDROID_STL=c++_static \
+            -DBUILD_SHARED_LIBS=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF \
+            -DLLAMA_BUILD_APP=OFF \
+            -DLLAMA_BUILD_TOOLS=ON \
+            -DGGML_VULKAN=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_NATIVE=OFF \
+            -DGGML_CPU_ALL_VARIANTS=ON \
+            -DGGML_BACKEND_DL=ON
+
+      - name: Build llama-bench (timed)
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          cmake --build bench/build-allvariants-cloud --target llama-bench -j 4 2>&1 | tee build.log
+          elapsed=$(( $(date +%s) - start ))
+          echo "BUILD_SECONDS=$elapsed" >> "$GITHUB_STEP_SUMMARY"
+          echo "Cloud build wall time: ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+          tail -5 build.log
+
+      - name: Verify artifacts (arch + no libc++_shared dependency)
+        env:
+          NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          cd bench/build-allvariants-cloud/bin
+          ls -lh libggml-cpu-*.so llama-bench
+          file libggml-cpu-android_armv8.2_2.so llama-bench
+          READELF="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          echo "--- NEEDED entries (llama-bench) ---"
+          "$READELF" -d llama-bench | grep NEEDED || true
+          echo "--- NEEDED entries (libggml-cpu-android_armv8.2_2.so) ---"
+          "$READELF" -d libggml-cpu-android_armv8.2_2.so | grep NEEDED || true
+          if "$READELF" -d llama-bench | grep -q libc++_shared; then
+            echo "::error::llama-bench depends on libc++_shared.so; ANDROID_STL=c++_static did not take effect"
+            exit 1
+          fi
+          count=$(ls libggml-cpu-android_*.so | wc -l)
+          echo "Android variant libraries: $count" >> "$GITHUB_STEP_SUMMARY"
+          ls libggml-cpu-android_*.so >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-bench-android-allvariants
+          path: bench/build-allvariants-cloud/bin/
+          if-no-files-found: error
+          retention-days: 14
