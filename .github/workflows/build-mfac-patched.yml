@@ -1,0 +1,73 @@
+name: Build patched MFAC Mesa (aarch64 test deb)
+
+# Builds tur/mfac-mesa from upstream TUR with our a6xx-gen3 8-bit-storage
+# patch applied (docs/patches/mesa-a6xx-gen3-8bit-storage.patch), using
+# TUR's own build system in docker, mirroring TUR's packages.yml steps.
+# Test builds only: not a TUR PR. Artifacts are for on-device validation.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - buildopt/local-build-speed
+    paths:
+      - .github/workflows/build-mfac-patched.yml
+      - docs/patches/mesa-a6xx-gen3-8bit-storage.patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-mfac-patched
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Checkout this repo (patch source)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Checkout TUR repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: termux-user-repository/tur
+          path: tur-src
+          fetch-depth: 1
+
+      - name: Apply 8-bit storage patch to mfac-mesa recipe
+        run: |
+          cp docs/patches/mesa-a6xx-gen3-8bit-storage.patch \
+             tur-src/tur/mfac-mesa/0023-tu-a6xx-gen3-8bit-storage.patch
+          ls tur-src/tur/mfac-mesa/
+
+      - name: Setup build environment
+        working-directory: tur-src
+        run: ./setup-environment.sh
+
+      - name: Load docker image and free disk space
+        working-directory: tur-src
+        run: |
+          ./scripts/run-docker.sh true || true
+          ./scripts/free-space.sh || true
+          df -h | head -5
+
+      - name: Build mfac-mesa (aarch64)
+        working-directory: tur-src
+        run: ./scripts/run-docker.sh -d ./build-package.sh -I -C -a aarch64 mfac-mesa
+
+      - name: Collect debs
+        run: |
+          mkdir -p artifacts
+          find tur-src/output tur-src/tur/output -name '*.deb' -type f -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -lh artifacts/
+          test -n "$(ls artifacts/*.deb 2>/dev/null)"
+
+      - name: Upload debs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mfac-patched-debs-${{ github.sha }}
+          path: artifacts
+          include-hidden-files: true
+          compression-level: 0
