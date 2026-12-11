@@ -69,7 +69,6 @@ jobs:
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
-          add-path-to-environment: false
 
       - name: Configure (CMake + NDK toolchain)
         env:
@@ -126,6 +125,16 @@ jobs:
           count=$(ls libggml-cpu-android_*.so | wc -l)
           echo "Android variant libraries: $count" >> "$GITHUB_STEP_SUMMARY"
           ls libggml-cpu-android_*.so >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Strip binaries (keep artifact small)
+        env:
+          NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          STRIP="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          cd bench/build-allvariants-cloud/bin
+          "$STRIP" --strip-unneeded llama-bench libggml*.so libllama*.so
+          ls -lh | head -20
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
