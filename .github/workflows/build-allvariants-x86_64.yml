@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build \
-            libvulkan-dev glslang-tools spirv-tools \
+            libvulkan-dev glslang-tools spirv-tools glslc \
             ocl-icd-opencl-dev
 
       - name: Show runner CPU
