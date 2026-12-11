@@ -123,3 +123,25 @@ index b4f31b5..376409a 100644
 +     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i486,
 +      "i486"},
 +     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
+diff --git a/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch b/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch
+new file mode 100644
+index 0000000..0f2deee
+--- /dev/null
++++ b/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch
+@@ -0,0 +1,16 @@
++diff --git a/llvm/cmake/modules/LLVMExternalProjectUtils.cmake b/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
++--- a/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
+++++ b/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
++@@ -348,7 +348,11 @@ function(llvm_ExternalProject_Add name source_dir)
++       endif()
++       set(flag_types ASM C CXX MODULE_LINKER SHARED_LINKER EXE_LINKER)
++       foreach(type ${flag_types})
++-        set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=-resource-dir=${resource_dir})
+++        # Termux cross-builds the runtimes with the NDK clang, not the
+++        # just-built clang, so do not inject the just-built clang's
+++        # -resource-dir here: it breaks the cross compiler's builtin
+++        # header lookup (runtimes compiler ABI detection fails).
+++        set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=)
++       endforeach()
++       string(REPLACE ";" "|" flag_string "${flag_types}")
++       foreach(arg ${ARG_CMAKE_ARGS})

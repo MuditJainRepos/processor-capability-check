@@ -1,0 +1,85 @@
+name: Build libllvm 23.1.7 (aarch64 test debs)
+
+# Builds Termux libllvm (clang/lld/llvm/compiler-rt/...) at LLVM 23.1.7 for
+# aarch64 using upstream termux-packages' own build system in docker,
+# mirroring upstream .github/workflows/packages.yml build steps.
+# Recipe: docs/patches/termux-libllvm-23.1.7.patch applied to upstream
+# master (based on termux-packages#32727 + a fix for the runtimes
+# -resource-dir injection, see the LLVMExternalProjectUtils patch inside).
+# Test builds only: not an upstream PR. Artifacts are for on-device
+# validation on the SM8250 (clang 21.1.8 -> 23.1.7).
+# termux-packages is checked out at the workspace root so its local
+# composite actions (zram) resolve scripts/ correctly.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - buildopt/local-build-speed
+    paths:
+      - .github/workflows/build-libllvm23.yml
+      - docs/patches/termux-libllvm-23.1.7.patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-libllvm23
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout termux-packages repo (root)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: termux/termux-packages
+          fetch-depth: 1
+
+      - name: Checkout this repo (recipe patch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: patch-src
+
+      - name: Apply libllvm 23.1.7 recipe patch
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch" && echo "patch applies cleanly"
+          git apply "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch"
+          grep -E "^TERMUX_PKG_VERSION" packages/libllvm/build.sh packages/flang/build.sh
+          ls packages/libllvm/*.patch | wc -l
+
+      - name: Enable zram
+        uses: ./.github/actions/zram
+        with:
+          algorithm: zstd
+          size: 16G
+          priority: 100
+          device_name: /dev/zram0
+
+      - name: Load docker image and free disk space
+        run: |
+          ./scripts/run-docker.sh true || true
+          ./scripts/free-space.sh || true
+          df -h | head -5
+
+      - name: Build libllvm (aarch64)
+        run: ./scripts/run-docker.sh -d ./build-package.sh -I -C -a aarch64 libllvm
+
+      - name: Collect debs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find output -name '*.deb' -type f -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -lh artifacts/ | head -30
+          du -sh artifacts
+
+      - name: Upload debs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: libllvm23-debs-${{ github.sha }}
+          path: artifacts
+          include-hidden-files: true
+          compression-level: 0
