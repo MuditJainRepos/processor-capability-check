@@ -189,7 +189,14 @@ probes):**
    devices regardless of `ggml_vk_device_is_supported`.
 
 Fix submitted as ggml-org/llama.cpp#34420 (fork branch
-`vulkan-android-bda-timeline-fix`, one file): enable
+`vulkan-android-bda-timeline-fix`, one file). Maintainer response so far:
+devices must support Vulkan 1.2 (the existing instance-version check does
+not catch Android loaders whose instance version exceeds the device
+version). An amendment replacing the per-feature timeline check with an
+explicit device `apiVersion >= VK_API_VERSION_1_2` requirement is prepared
+locally (commit `74a53a7` in `~/llama-cpp-upstream`, not pushed, tested on
+device with the same graceful decline) and is pending the maintainer's
+preference before pushing. The submitted PR currently: enable
 `VK_KHR_buffer_device_address` when supported, prefer the KHR entry point
 in the dispatcher, require timeline semaphore support (feature or KHR
 extension) in `ggml_vk_device_is_supported`, and make the fallback respect
