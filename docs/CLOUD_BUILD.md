@@ -102,3 +102,39 @@ CMake compiler launchers), which needs no extra service.
   Termux/clang masked — fixed in `7eeb79d` (`_POSIX_C_SOURCE` for
   `clock_gettime` under `-std=c11`; ARM-only helper compiled out
   on x86). CI is green on both architectures (~16s/job).
+
+## Interactive Codespaces (pointer — full docs in Online-Build)
+
+A persistent-feeling remote session also exists for interactive
+work (phone = SSH terminal only). Summary as of 2026-12-11;
+details and measured caveats: `~/Online-Build/docs/05-*.md` and
+`06-*.md`.
+
+- Primary codespace: `stunning-space-bassoon-7x6rqqg5jxw3pj4r`
+  (standardLinux32gb, Ubuntu universal, 4 cores/15 GiB),
+  **Shutdown**, auto-deletes 2027-01-10 if never reconnected.
+  Reconnect: `gh codespace ssh -c stunning-space-bassoon-7x6rqqg5jxw3pj4r`
+  (starts on connect), then `tmux new -s dev`,
+  `cd ~/work/repo && opencode` (OpenCode 1.19.6 preinstalled;
+  llama.cpp submodule at `e43fe3b` in `/workspaces/...`).
+- **API-created codespaces skip personalization** (measured):
+  devcontainer builds (→ Alpine fallback — hence the removal
+  commit `8ce9a73`), dotfiles install, and secret injection all
+  no-op on `gh codespace create`. Proven path: manual bootstrap
+  (`Online-Build/scripts/bootstrap-remote-dev.sh`) +
+  manual dotfiles apply (`MuditJainRepos/dotfiles`, also enabled
+  in Settings → Codespaces for UI-created boxes).
+- **Model auth:** free default pinned to
+  `opencode/muse-ember-1.1-free` (measured fastest reliable
+  free model). Google API key also verified live: user-level
+  secrets (`gh secret set --user --repos …`) inject into the
+  VS Code process; bridged into `~/.bashrc` from a VS Code
+  terminal so interactive/tmux shells inherit them.
+  `google/gemini-3-flash-preview` replied OK in 8s
+  (`gemini-2.5-flash-lite` is deprecated for new users).
+  Non-interactive SSH commands need `bash -i -c …` or
+  `eval "$(grep '^export GOOGLE' ~/.bashrc)"` (`.bashrc`
+  early-return guard).
+- Related repo workflows: `build-allvariants-x86_64.yml`
+  (x86_64 all-variants test builds, added by the parallel
+  session) alongside the Android cross-compile above.
