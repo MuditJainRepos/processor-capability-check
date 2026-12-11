@@ -1,7 +1,10 @@
 # Draft PR: termux-packages — llama-cpp: build all ggml CPU variants on aarch64
 
-**Status: DRAFT — not submitted.** Prepared from measurements on one
-device (details and limits below). The patch itself is
+**Status: SUBMITTED as termux/termux-packages#34111 on 2026-12-11**
+(https://github.com/termux/termux-packages/pull/34111), from fork
+branch `MuditJainRepos:enhance-llama-cpp-all-variants`. Termux CI
+result pending at submission time — see the PR. Prepared from
+measurements on one device (details and limits below). The patch itself is
 [`llama-cpp-allvariants.patch`](llama-cpp-allvariants.patch) (verified to
 apply cleanly to today's master `packages/llama-cpp/build.sh`).
 
