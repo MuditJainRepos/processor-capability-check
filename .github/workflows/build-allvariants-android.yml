@@ -17,7 +17,9 @@
 #   an unchanged submodule pin are mostly cache hits + linking.
 #   Upstream llama.cpp CI uses plain ccache in the GH cache the
 #   same way (10 GB/repo is ample for this single job).
-# - setup-ndk's local-cache caches the NDK download in the GH cache.
+# - setup-ndk's local-cache was tried and REJECTED (2026-12-11):
+#   its cache restore lost the clang symlinks and broke configure.
+#   The plain NDK download takes ~26 s; not worth the risk.
 # - Actions are bumped to checkout@v7 / upload-artifact@v7
 #   (Node 24; Dependabot keeps them current, .github/dependabot.yml).
 
@@ -78,12 +80,11 @@ jobs:
           git -C bench/llama.cpp-src rev-parse HEAD
           git -C bench/llama.cpp-src log -1 --format='%h %s'
 
-      - name: Install Android NDK r27c (cached)
+      - name: Install Android NDK r27c
         id: setup-ndk
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
-          local-cache: true
 
       - name: Set up sccache (GitHub Actions cache backend)
         uses: mozilla-actions/sccache-action@v0.0.11
