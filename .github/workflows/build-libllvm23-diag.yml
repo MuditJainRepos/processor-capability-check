@@ -1,0 +1,85 @@
+name: Diag libllvm 23 runtimes configure (aarch64)
+
+# Diagnostic only: reproduce the runtimes-configure ABI failure from
+# termux-packages#32727 (LLVM_ENABLE_RUNTIMES=compiler-rt;openmp) inside the
+# Termux package-builder docker, toggling suspect forwarded variables.
+# Script: docs/llvm23/diag-runtimes-configure.sh
+# Recipe under test: docs/patches/termux-libllvm-23.1.7.patch applied to
+# upstream termux-packages master (patch-apply check only; the diag script
+# configures the runtimes standalone and does not build libllvm).
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - buildopt/local-build-speed
+    paths:
+      - .github/workflows/build-libllvm23-diag.yml
+      - docs/llvm23/diag-runtimes-configure.sh
+      - docs/patches/termux-libllvm-23.1.7.patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-libllvm23-diag
+  cancel-in-progress: true
+
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout this repo (patch + diag script)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Checkout termux-packages repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: termux/termux-packages
+          path: termux-src
+          fetch-depth: 1
+
+      - name: Apply libllvm 23.1.7 recipe patch (check only)
+        working-directory: termux-src
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/docs/patches/termux-libllvm-23.1.7.patch" && echo "patch applies cleanly"
+          git apply "$GITHUB_WORKSPACE/docs/patches/termux-libllvm-23.1.7.patch"
+          grep -E "^TERMUX_PKG_VERSION" packages/libllvm/build.sh packages/flang/build.sh
+          cp "$GITHUB_WORKSPACE/docs/llvm23/diag-runtimes-configure.sh" ./diag-runtimes-configure.sh
+
+      - name: Enable zram
+        uses: ./termux-src/.github/actions/zram
+        with:
+          algorithm: zstd
+          size: 16G
+          priority: 100
+          device_name: /dev/zram0
+
+      - name: Load docker image and free disk space
+        working-directory: termux-src
+        run: |
+          ./scripts/run-docker.sh true || true
+          ./scripts/free-space.sh || true
+          df -h | head -5
+
+      - name: Run runtimes-configure diagnostic variants
+        working-directory: termux-src
+        run: ./scripts/run-docker.sh bash ./diag-runtimes-configure.sh 2>&1 | tee diag-output.log | tail -120
+
+      - name: Collect diag output
+        if: always()
+        working-directory: termux-src
+        run: |
+          mkdir -p artifacts
+          cp diag-output.log artifacts/ 2>/dev/null || true
+          ls -lh artifacts/ || true
+
+      - name: Upload diag output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: libllvm23-diag-${{ github.sha }}
+          path: termux-src/artifacts
+          include-hidden-files: true
+          compression-level: 0

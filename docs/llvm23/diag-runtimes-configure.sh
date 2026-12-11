@@ -1,0 +1,106 @@
+#!/bin/bash
+# Diagnostic: reproduce the LLVM 23 runtimes-configure ABI failure from
+# termux-packages#32727 inside the Termux package-builder docker.
+# Runs standalone runtimes cmake configures with the exact compiler/tool
+# arguments forwarded by LLVMExternalProjectUtils (taken from the CI log,
+# run 39115823696), toggling one suspect variable per variant:
+#   A exact replica (multi-word CMAKE_LINKER, unknown-vendor target,
+#     -resource-dir FLAGS_INIT pointing at an empty lib/clang/23)
+#   B A minus the -resource-dir FLAGS_INIT flags
+#   C A with CMAKE_LINKER = first token only
+#   D A with CMAKE_C_COMPILER_TARGET=aarch64-linux-android24 (no "unknown")
+#   E A plus -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_PROCESSOR=aarch64
+# Prints the ABI-detection line + first CMakeError.log block per variant.
+set -u
+cd /home/builder/termux-packages || exit 1
+
+echo "=== setup: tiny zlib build to populate standalone toolchain cache ==="
+./build-package.sh -I -C -a aarch64 zlib > /tmp/zlib-build.log 2>&1 || true
+tail -5 /tmp/zlib-build.log
+TC=$(ls -d /home/builder/.termux-build/_cache/android-r*-api-24-v0 2>/dev/null | head -1)
+CMAKE_BIN=$(ls -d /home/builder/.termux-build/_cache/cmake-*/bin/cmake 2>/dev/null | head -1)
+echo "TC=$TC"
+echo "CMAKE_BIN=$CMAKE_BIN"
+[ -n "$TC" ] && [ -n "$CMAKE_BIN" ] || { echo "FATAL: toolchain/cmake cache missing"; ls /home/builder/.termux-build/_cache/ 2>/dev/null; exit 1; }
+
+echo "=== download + extract LLVM 23.1.7 source ==="
+mkdir -p /tmp/llvm23/mainbuild/lib/clang/23 /tmp/llvm23/mainbuild/NATIVE/bin
+touch /tmp/llvm23/mainbuild/NATIVE/bin/llvm-config
+cd /tmp/llvm23
+if [ ! -f llvm-project-23.1.7.src.tar.xz ]; then
+  curl -sL -o llvm-project-23.1.7.src.tar.xz \
+    https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz
+fi
+echo "dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c  llvm-project-23.1.7.src.tar.xz" | sha256sum -c - || exit 1
+tar -xJf llvm-project-23.1.7.src.tar.xz
+SRC=/tmp/llvm23/llvm-project-23.1.7.src
+MB=/tmp/llvm23/mainbuild
+
+run_variant() {
+  local name="$1"; shift
+  local linker="$TC/bin/ld.lld -L/data/data/com.termux/files/usr/lib -Wl,-rpath=/data/data/com.termux/files/usr/lib -Wl,--enable-new-dtags -Wl,--as-needed -Wl,-z,relro,-z,now --target=aarch64-linux-android24"
+  local target="aarch64-unknown-linux-android24"
+  local resflags=(
+    -DCMAKE_ASM_FLAGS_INIT=-resource-dir=$MB/lib/clang/23
+    -DCMAKE_C_FLAGS_INIT=-resource-dir=$MB/lib/clang/23
+    -DCMAKE_CXX_FLAGS_INIT=-resource-dir=$MB/lib/clang/23
+    -DCMAKE_MODULE_LINKER_FLAGS_INIT=-resource-dir=$MB/lib/clang/23
+    -DCMAKE_SHARED_LINKER_FLAGS_INIT=-resource-dir=$MB/lib/clang/23
+    -DCMAKE_EXE_LINKER_FLAGS_INIT=-resource-dir=$MB/lib/clang/23)
+  local extra=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      NORES) resflags=() ;;
+      LINKER1) linker="$TC/bin/ld.lld" ;;
+      TARGET24) target="aarch64-linux-android24" ;;
+      SYSANDROID) extra+=(-DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_PROCESSOR=aarch64) ;;
+    esac
+    shift
+  done
+  local B=/tmp/llvm23/bins-$name
+  rm -rf "$B"
+  echo "===== VARIANT $name (linker='$linker' target=$target res=${#resflags[@]}) ====="
+  timeout 240 "$CMAKE_BIN" -GNinja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_ASM_COMPILER=$TC/bin/clang \
+    -DCMAKE_C_COMPILER=$TC/bin/clang \
+    -DCMAKE_CXX_COMPILER=$TC/bin/clang++ \
+    "-DCMAKE_LINKER=$linker" \
+    -DCMAKE_AR=$TC/bin/llvm-ar -DCMAKE_RANLIB=$TC/bin/llvm-ranlib \
+    -DCMAKE_NM=$TC/bin/llvm-nm -DCMAKE_OBJCOPY=$TC/bin/llvm-objcopy \
+    -DCMAKE_OBJDUMP=$TC/bin/llvm-objdump -DCMAKE_STRIP=$TC/bin/llvm-strip \
+    -DCMAKE_READELF=$TC/bin/llvm-readelf \
+    -DCMAKE_C_COMPILER_TARGET=$target -DCMAKE_CXX_COMPILER_TARGET=$target \
+    -DCMAKE_ASM_COMPILER_TARGET=$target \
+    -DCMAKE_INSTALL_PREFIX=/data/data/com.termux/files/usr \
+    -DCMAKE_SYSROOT=$TC/sysroot \
+    -DLLVM_BINARY_DIR=$MB -DLLVM_CONFIG_PATH=$MB/NATIVE/bin/llvm-config \
+    -DLLVM_ENABLE_WERROR=OFF -DLLVM_HOST_TRIPLE=$target \
+    -DLLVM_HAVE_LINK_VERSION_SCRIPT=1 -DLLVM_USE_RELATIVE_PATHS_IN_DEBUG_INFO=OFF \
+    -DLLVM_USE_RELATIVE_PATHS_IN_FILES=OFF -DLLVM_LIT_ARGS=-sv \
+    -DPACKAGE_VERSION=23.1.7 -DCMAKE_EXPORT_COMPILE_COMMANDS=1 \
+    -DCOMPILER_RT_BUILD_BUILTINS=Off -DLLVM_INCLUDE_TESTS=OFF \
+    -DLLVM_DEFAULT_TARGET_TRIPLE=$target -DLLVM_ENABLE_PROJECTS_USED=ON \
+    -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF -DLLVM_BUILD_TOOLS=ON \
+    -DLLVM_ENABLE_DOXYGEN=OFF -DCMAKE_C_COMPILER_WORKS=ON \
+    -DCMAKE_CXX_COMPILER_WORKS=ON -DCMAKE_ASM_COMPILER_WORKS=ON \
+    -DHAVE_LLVM_LIT=ON -DCLANG_RESOURCE_DIR= -DLLVM_LIBDIR_SUFFIX= \
+    "${resflags[@]}" "${extra[@]}" \
+    "-DLLVM_ENABLE_RUNTIMES=compiler-rt;openmp" \
+    -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON -DOPENMP_ENABLE_LIBOMPTARGET=OFF \
+    -DLIBOMP_ENABLE_ARM64X=OFF -DLIBOMP_ENABLE_SHARED=FALSE \
+    -S "$SRC/runtimes" -B "$B" > "/tmp/llvm23/variant-$name.log" 2>&1
+  echo "-- variant $name rc=$? --"
+  grep -E "compiler ABI info|Could NOT find Threads|HAVE_FFI_CALL" "/tmp/llvm23/variant-$name.log" | head -6
+  echo "-- CMakeError.log (first failing check) --"
+  sed -n '/^Determining if the.*works/p;/^Determining if the.*is found/,+0p' "$B/CMakeFiles/CMakeError.log" 2>/dev/null | head -5
+  grep -A6 "try_compile\|ABI" "$B/CMakeFiles/CMakeError.log" 2>/dev/null | head -25
+  echo "-- end variant $name --"
+}
+
+run_variant A
+run_variant B NORES
+run_variant C LINKER1
+run_variant D TARGET24
+run_variant E SYSANDROID
+echo "=== DIAG DONE ==="

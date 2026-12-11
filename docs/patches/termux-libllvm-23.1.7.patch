@@ -1,0 +1,125 @@
+diff --git a/packages/flang/build.sh b/packages/flang/build.sh
+index cb847e0..3efa2f7 100644
+--- a/packages/flang/build.sh
++++ b/packages/flang/build.sh
+@@ -3,15 +3,14 @@ TERMUX_PKG_DESCRIPTION="LLVM's Fortran frontend"
+ TERMUX_PKG_LICENSE="Apache-2.0"
+ TERMUX_PKG_LICENSE_FILE="flang/LICENSE.TXT"
+ TERMUX_PKG_MAINTAINER="@termux"
+-TERMUX_PKG_VERSION="21.1.8"
+-TERMUX_PKG_REVISION=3
++TERMUX_PKG_VERSION="23.1.7"
+ TERMUX_PKG_SRCURL=(
+ 	"https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
+ 	"https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/LLVM-${TERMUX_PKG_VERSION}-Linux-X64.tar.xz"
+ )
+ TERMUX_PKG_SHA256=(
+-	4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142
+-	b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b
++	dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
++	18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78
+ )
+ TERMUX_PKG_AUTO_UPDATE=false
+ TERMUX_PKG_HOSTBUILD=true
+diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
+index c9f0672..04e055a 100644
+--- a/packages/libllvm/build.sh
++++ b/packages/libllvm/build.sh
+@@ -4,9 +4,8 @@ TERMUX_PKG_LICENSE="Apache-2.0, NCSA"
+ TERMUX_PKG_LICENSE_FILE="llvm/LICENSE.TXT"
+ TERMUX_PKG_MAINTAINER="@finagolfin"
+ # Keep flang version and revision in sync when updating (enforced by check in termux_step_pre_configure).
+-TERMUX_PKG_VERSION="21.1.8"
+-TERMUX_PKG_REVISION=3
+-TERMUX_PKG_SHA256=4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142
++TERMUX_PKG_VERSION="23.1.7"
++TERMUX_PKG_SHA256=dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
+ TERMUX_PKG_AUTO_UPDATE=false
+ TERMUX_PKG_SRCURL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
+ TERMUX_PKG_HOSTBUILD=true
+@@ -111,8 +110,10 @@ termux_step_pre_configure() {
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DDEFAULT_SYSROOT=$default_sysroot"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCLANG_PREFIX_SUBDIR=$TERMUX__PREFIX_SUBDIR"
+ 
+-	local llvm_projects="clang;clang-tools-extra;compiler-rt;lld;lldb;mlir;openmp;polly"
++	local llvm_projects="clang;clang-tools-extra;lld;lldb;mlir;polly"
++	local llvm_runtimes="compiler-rt;openmp"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_PROJECTS=$llvm_projects"
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=$llvm_runtimes"
+ 
+ 	# see CMakeLists.txt and tools/clang/CMakeLists.txt
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_TARGET_ARCH=$llvm_target_arch"
+diff --git a/packages/libllvm/clang-include-clang-Driver-Options.td.patch b/packages/libllvm/clang-include-clang-Options-Options.td.patch
+similarity index 89%
+rename from packages/libllvm/clang-include-clang-Driver-Options.td.patch
+rename to packages/libllvm/clang-include-clang-Options-Options.td.patch
+index 4e705d0..7165a3e 100644
+--- a/packages/libllvm/clang-include-clang-Driver-Options.td.patch
++++ b/packages/libllvm/clang-include-clang-Options-Options.td.patch
+@@ -1,7 +1,7 @@
+-diff --git a/clang/include/clang/Driver/Options.td b/clang/include/clang/Driver/Options.td
++diff --git a/clang/include/clang/Options/Options.td b/clang/include/clang/Options/Options.td
+ index 59e1337599b2..656545555349 100644
+---- a/clang/include/clang/Driver/Options.td
+-+++ b/clang/include/clang/Driver/Options.td
++--- a/clang/include/clang/Options/Options.td
+++++ b/clang/include/clang/Options/Options.td
+ @@ -5370,6 +5370,12 @@
+    Visibility<[ClangOption, FlangOption]>,
+    HelpText<"Add -rpath with architecture-specific resource directory to the linker flags. "
+diff --git a/packages/libllvm/lld-ELF-Relocations.cpp.patch b/packages/libllvm/lld-ELF-Relocations.cpp.patch
+index bda3f87..211e181 100644
+--- a/packages/libllvm/lld-ELF-Relocations.cpp.patch
++++ b/packages/libllvm/lld-ELF-Relocations.cpp.patch
+@@ -3,12 +3,12 @@ diff --git a/lld/ELF/Relocations.cpp b/lld/ELF/Relocations.cpp
+ index 2f7fcd664c6a..f9cf5e7c1a29 100644
+ --- a/lld/ELF/Relocations.cpp
+ +++ b/lld/ELF/Relocations.cpp
+-@@ -1522,7 +1522,7 @@ template <class ELFT> void elf::scanRelocations() {
+-   // for -z nocombreloc. MIPS and PPC64 use global states which are not suitable
+-   // for parallelism.
+-   bool serial = !ctx.arg.zCombreloc || ctx.arg.emachine == EM_MIPS ||
+--                ctx.arg.emachine == EM_PPC64;
+-+                ctx.arg.emachine == EM_PPC64 || ctx.arg.emachine == EM_AARCH64;
+-   parallel::TaskGroup tg;
+-   auto outerFn = [&]() {
+-     for (ELFFileBase *f : ctx.objectFiles) {
++@@ -1181,7 +1181,7 @@
++   std::atomic<size_t> next{0};
++   // MIPS modifies MipsGotSection during relocation scanning, which is not
++   // suitable for parallelism.
++-  size_t numWorkers = ctx.arg.emachine == EM_MIPS
+++  size_t numWorkers = ctx.arg.emachine == EM_MIPS || ctx.arg.emachine == EM_AARCH64
++                           ? 1
++                           : std::min<size_t>(ctx.arg.threadCount, numFiles + 1);
++   parallelFor(0, numWorkers, [&](unsigned shard) {
+diff --git a/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch b/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
+index b4f31b5..376409a 100644
+--- a/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
++++ b/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
+@@ -1,16 +1,14 @@
+-diff --git a/lldb/source/Utility/ArchSpec.cpp b/lldb/source/Utility/ArchSpec.cpp
+-index c7b56a8385f7..01887e37eb38 100644
+ --- a/lldb/source/Utility/ArchSpec.cpp
+ +++ b/lldb/source/Utility/ArchSpec.cpp
+-@@ -198,7 +198,11 @@ static const CoreDefinition g_core_definitions[] = {
+-      "i486"},
+-     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
+-      ArchSpec::eCore_x86_32_i486sx, "i486sx"},
++@@ -206,7 +206,11 @@ static constexpr const CoreDefinition g_core_definitions[] = {
++      ArchSpec::eCore_sparc9_generic, "sparcv9"},
++ 
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i386,
+ +#ifndef __ANDROID__
+-     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i686,
++      "i386"},
+ +#else
+-+    {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i386,
+++     "i686"},
+ +#endif
+-      "i686"},
+- 
+-     {eByteOrderLittle, 8, 1, 15, llvm::Triple::x86_64,
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i486,
++      "i486"},
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
