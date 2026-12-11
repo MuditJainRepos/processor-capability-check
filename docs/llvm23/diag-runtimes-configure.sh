@@ -18,12 +18,27 @@ echo "=== setup: tiny zlib build to populate standalone toolchain cache ==="
 ./build-package.sh -I -C -a aarch64 zlib > /tmp/zlib-build.log 2>&1 || true
 tail -5 /tmp/zlib-build.log
 TC=$(ls -d /home/builder/.termux-build/_cache/android-r*-api-24-v0 2>/dev/null | head -1)
-CMAKE_BIN=$(ls -d /home/builder/.termux-build/_cache/cmake-*/bin/cmake 2>/dev/null | head -1)
-# zlib is a Make package, so the cmake download cache is not populated;
-# fall back to the builder image's system cmake/ninja for configure tests.
-[ -n "$CMAKE_BIN" ] || CMAKE_BIN=$(command -v cmake || true)
-GEN="Unix Makefiles"
-if command -v ninja >/dev/null 2>&1 || ls /home/builder/.termux-build/_cache/ninja-*/ninja >/dev/null 2>&1; then GEN="Ninja"; fi
+# zlib is a Make package, so the cmake/ninja download caches are not
+# populated and the builder image has no system cmake. Replicate
+# termux_setup_cmake/termux_setup_ninja exactly (versions+SHAs from
+# scripts/build/setup/termux_setup_{cmake,ninja}.sh on master).
+CACHE=/home/builder/.termux-build/_cache
+CMAKE_VER=4.5.1; CMAKE_SHA=83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d
+if [ ! -x "$CACHE/cmake-$CMAKE_VER/bin/cmake" ]; then
+  curl -sL -o /tmp/cmake.tar.gz "https://github.com/Kitware/CMake/releases/download/v$CMAKE_VER/cmake-$CMAKE_VER-linux-x86_64.tar.gz"
+  echo "$CMAKE_SHA  /tmp/cmake.tar.gz" | sha256sum -c - || exit 1
+  tar -xzf /tmp/cmake.tar.gz -C /tmp
+  mkdir -p "$CACHE"; rm -rf "$CACHE/cmake-$CMAKE_VER"; mv "/tmp/cmake-$CMAKE_VER-linux-x86_64" "$CACHE/cmake-$CMAKE_VER"
+fi
+NINJA_VER=1.13.2; NINJA_SHA=5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6
+if [ ! -x "$CACHE/ninja-$NINJA_VER/ninja" ]; then
+  curl -sL -o /tmp/ninja.zip "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VER/ninja-linux.zip"
+  echo "$NINJA_SHA  /tmp/ninja.zip" | sha256sum -c - || exit 1
+  mkdir -p "$CACHE/ninja-$NINJA_VER"; unzip -q -o /tmp/ninja.zip -d "$CACHE/ninja-$NINJA_VER"; chmod 755 "$CACHE/ninja-$NINJA_VER/ninja"
+fi
+export PATH="$CACHE/cmake-$CMAKE_VER/bin:$CACHE/ninja-$NINJA_VER:$PATH"
+CMAKE_BIN=$(command -v cmake || true)
+GEN="Ninja"
 echo "TC=$TC"
 echo "CMAKE_BIN=$CMAKE_BIN GEN=$GEN"
 "$CMAKE_BIN" --version 2>/dev/null | head -1
