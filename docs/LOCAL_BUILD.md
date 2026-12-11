@@ -274,3 +274,25 @@ warptile bug, fixed for f16 mul_mm in #27726). Until quant correctness
 is fixed (in Mesa ir3, or by gating quant pipelines on the feature in
 ggml), CPU SDOT remains the only correct fast path on this device, and
 the 266/290 t/s prompt figures must not be cited as valid throughput.
+
+**Update: Mesa patch built and tested on device (same day).** A minimal
+Mesa patch against the MFAC (lfdevs) tree — `storage_8bit = True` for
+`a6xx_gen3` in `freedreno_devices.py`, descriptor-index offset +2 in
+`tu_shader.cc` for the `[R16, R32, R8]` slot layout without isam.v, and
+the matching assert relaxation in `tu_descriptor_set.cc`
+(`docs/patches/mesa-a6xx-gen3-8bit-storage.patch`, built via TUR’s build
+system in GitHub Actions) — makes the driver report
+`storageBuffer8BitAccess = true` and fixes the matvec quant paths:
+`test-backend-ops` MUL_MAT failures drop from 485 to 64, with all
+remaining failures at the n>8 matmul shapes (the int-dot class from
+#33922, errors ~1.0). The suite later aborts with device-lost on a
+large-shape case (register-limit/hangcheck territory, cf. #33929), so
+it does not run to completion yet. With integer-dot also disabled
+(`GGML_VK_DISABLE_INTEGER_DOT_PRODUCT=1`, the #33922 gate), the full
+stack is correct end-to-end: perplexity 1.0277 (CPU 1.0274) and
+llama-bench `-ngl 0` pp512 130.9 / tg128 41.5 t/s (single runs; CPU
+all-variants medians are 86.6 / 33.2). Conclusion: a6xx hardware does
+support typed 8-bit SSBO loads — Mesa’s per-generation prop gate, not
+the silicon, was the blocker for quant compute. Proper upstreaming
+needs the Mesa change reviewed for the descriptor-layout assumptions
+and the ggml int-dot gate (#33922) for the remaining matmul shapes.
