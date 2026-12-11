@@ -1,0 +1,26 @@
+--- a/packages/llama-cpp/build.sh
++++ b/packages/llama-cpp/build.sh
+@@ -3,7 +3,7 @@
+ TERMUX_PKG_LICENSE="MIT"
+ TERMUX_PKG_MAINTAINER="@termux"
+ TERMUX_PKG_VERSION="1.1.1"
+-TERMUX_PKG_REVISION=2
++TERMUX_PKG_REVISION=3
+ TERMUX_PKG_SRCURL="https://github.com/ggml-org/llama.cpp/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz"
+ TERMUX_PKG_SHA256=fc070bab744397dba8bff7caf1b14346ff6305418da6a456ac5b74e293e4ed7b
+ TERMUX_PKG_AUTO_UPDATE=true
+@@ -44,12 +44,13 @@
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DVulkan_LIBRARY=${_libvulkan}"
+ 	if [[ "$TERMUX_ARCH" == "aarch64" ]]; then
+ 		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_CPU_KLEIDIAI=ON"
++		TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DGGML_CPU_ALL_VARIANTS=ON"
+ 	fi
+ }
+ 
+ termux_step_post_make_install() {
+ 	mkdir -p "$TERMUX_PREFIX"/lib
+-	cp -f "$TERMUX_PKG_BUILDDIR"/bin/libggml-cpu.so "$TERMUX_PREFIX"/lib/
++	cp -f "$TERMUX_PKG_BUILDDIR"/bin/libggml-cpu*.so "$TERMUX_PREFIX"/lib/
+ 	cp -f "$TERMUX_PKG_BUILDDIR"/bin/libggml-opencl.so "$TERMUX_PREFIX"/lib/
+ 	cp -f "$TERMUX_PKG_BUILDDIR"/bin/libggml-vulkan.so "$TERMUX_PREFIX"/lib/
+ }
