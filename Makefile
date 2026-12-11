@@ -81,7 +81,14 @@ bench-build:
 bench:
 	./scripts/run_benchmark.sh
 
+bench-allvariants:
+	./scripts/build_ggml_allvariants.sh
+
+# Mirror the Termux recipe flag combo (LTO+KleidiAI+all-variants+Vulkan+OpenCL)
+bench-termuxsim:
+	./scripts/build_termuxsim.sh
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all lib run test hwcaps-layout audit ggml-style-bench bench-build bench clean
+.PHONY: all lib run test hwcaps-layout audit ggml-style-bench bench-build bench bench-allvariants bench-termuxsim clean

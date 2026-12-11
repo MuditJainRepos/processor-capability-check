@@ -9,4 +9,7 @@ __pycache__/
 /bench/build-generic/
 /bench/build-native/
 /bench/build-allvariants/
+/bench/build-allvariants-nokleidi/
 /bench/build-allvariants-cloud/
+/bench/build-allvariants-lto/
+/bench/build-termuxsim/

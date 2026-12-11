@@ -11,7 +11,13 @@
 #     (version mismatch -> crash/garbage). We set it per label.
 #
 # Env knobs: MODEL, THREADS_LIST ("4"), ROUNDS (3), REPS (3),
-#            PROMPT (512), GEN (128), COOLDOWN_SECS (20), PIN_CPUS (e.g. "4-7")
+#            PROMPT (512), GEN (128), COOLDOWN_SECS (20), PIN_CPUS (e.g. "4-7"),
+#            BENCH_LABELS ("system generic native" by default; may also
+#            include allvariants / nokleidi built by
+#            scripts/build_ggml_allvariants.sh and cloudallvariants
+#            downloaded from GitHub Actions, see docs/CLOUD_BUILD.md --
+#            longer sessions should start from a cooled device, see
+#            docs/GGML_AND_EXEMPLARS.md)
 #
 # Default is threads=4 (the big-core cluster) on purpose: on this
 # big.LITTLE SoC, threads=8 lets little cores into the ggml thread
@@ -45,9 +51,10 @@ echo "results dir: $OUT"
     grep "^Features" /proc/cpuinfo 2>/dev/null | head -1 || true
     echo "cpufreq (cpu0,cpu4): $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null) $(cat /sys/devices/system/cpu/cpu4/cpufreq/scaling_cur_freq 2>/dev/null)"
     echo "params: threads=$THREADS_LIST rounds=$ROUNDS reps=$REPS prompt=$PROMPT gen=$GEN"
-    for v in generic native; do
+    echo "labels: ${BENCH_LABELS:-system generic native}"
+    for v in generic native allvariants allvariants-nokleidi; do
         b="$ROOT/bench/build-$v/bin/llama-bench"
-        [ -x "$b" ] || { echo "missing $b -- run scripts/build_ggml_variants.sh first"; exit 1; }
+        [ -x "$b" ] || echo "note: missing $b (only needed if its label is used)"
     done
 } | tee "$OUT/environment.txt"
 
@@ -74,17 +81,22 @@ run_one() {
     python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('   ', [(x['n_prompt'], x['n_gen'], round(x['avg_ts'],2)) for x in d])" "$dst"
 }
 
-LABELS=(system generic native)
+LABELS=(${BENCH_LABELS:-system generic native})
+NLABELS=${#LABELS[@]}
 for threads in $THREADS_LIST; do
     for ((round = 1; round <= ROUNDS; round++)); do
         # rotate order each round: thermal drift hits each label equally
         order=()
-        for i in 0 1 2; do order+=("${LABELS[$(( (i + round - 1) % 3 ))]}"); done
+        for ((i = 0; i < NLABELS; i++)); do order+=("${LABELS[$(( (i + round - 1) % NLABELS ))]}"); done
         for label in "${order[@]}"; do
             case "$label" in
-                system)  run_one system  "$threads" "$round" "$PREFIX/bin/llama-bench" "" ;;
-                generic) run_one generic "$threads" "$round" "$ROOT/bench/build-generic/bin/llama-bench" "$ROOT/bench/build-generic/bin" ;;
-                native)  run_one native  "$threads" "$round" "$ROOT/bench/build-native/bin/llama-bench"  "$ROOT/bench/build-native/bin" ;;
+                system)     run_one system     "$threads" "$round" "$PREFIX/bin/llama-bench" "" ;;
+                generic)    run_one generic    "$threads" "$round" "$ROOT/bench/build-generic/bin/llama-bench" "$ROOT/bench/build-generic/bin" ;;
+                native)     run_one native     "$threads" "$round" "$ROOT/bench/build-native/bin/llama-bench"  "$ROOT/bench/build-native/bin" ;;
+                allvariants) run_one allvariants "$threads" "$round" "$ROOT/bench/build-allvariants/bin/llama-bench" "$ROOT/bench/build-allvariants/bin" ;;
+                nokleidi)   run_one nokleidi   "$threads" "$round" "$ROOT/bench/build-allvariants-nokleidi/bin/llama-bench" "$ROOT/bench/build-allvariants-nokleidi/bin" ;;
+                cloudallvariants) run_one cloudallvariants "$threads" "$round" "$ROOT/bench/build-allvariants-cloud/bin/llama-bench" "$ROOT/bench/build-allvariants-cloud/bin" ;;
+                *) echo "unknown label: $label" >&2; exit 1 ;;
             esac
             [ "$COOLDOWN_SECS" -gt 0 ] && sleep "$COOLDOWN_SECS"
         done
