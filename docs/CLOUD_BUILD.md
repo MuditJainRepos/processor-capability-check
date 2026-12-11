@@ -40,3 +40,24 @@ The artifact contains `llama-bench` plus `libggml*.so` /
 - llama.cpp is pinned as a submodule (`bench/llama.cpp-src`,
   `.gitmodules`); bump it by committing a new gitlink.
 - Standard runners are free and unlimited in public repositories.
+
+## POC results (2026-12-11, SM8250 / Termux)
+
+Two workflow runs (`48793474039`, `48794548793`, `ubuntu-24.04`):
+
+- Compile step (`cmake --build --target llama-bench -j4`): **2m49s–4m15s**;
+  whole job including NDK install and submodule checkout: ~3.5–5 min.
+  For comparison, the equivalent local Termux build
+  (`bench/build-allvariants/`, ccache warm, other sessions running)
+  produced artifacts over ~9 min of wall time while thermally
+  loading the phone. Treat this as indicative, not a controlled A/B.
+- Artifact after `llvm-strip --strip-unneeded`: **19 MB** total
+  (unstripped was 196 MB); 7 `libggml-cpu-android_*.so` variants,
+  matching the local build.
+- On-device verification: AArch64 ELF, `.note.android.ident`
+  API 26 (NDK r27c), **no `libc++_shared.so` dependency**
+  (`ANDROID_STL=c++_static`; the Termux build needs it), and a smoke
+  `llama-bench -p 64 -n 16 -t 4 -r 1` run exits 0 and loads
+  `libggml-cpu-android_armv8.2_2.so` as expected on SM8250.
+  (Smoke numbers are not comparable to `bench/RESULTS.md`, which
+  uses `-p 512 -n 128 -r 5`-style interleaved rounds.)
