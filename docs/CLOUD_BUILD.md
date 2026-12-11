@@ -61,3 +61,44 @@ Two workflow runs (`48793474039`, `48794548793`, `ubuntu-24.04`):
   `libggml-cpu-android_armv8.2_2.so` as expected on SM8250.
   (Smoke numbers are not comparable to `bench/RESULTS.md`, which
   uses `-p 512 -n 128 -r 3`, 3 interleaved rounds.)
+
+## Workflow v3 results (2026-12-11, measured A/B)
+
+Research basis: upstream llama.cpp CI caches compilations with
+ccache in the GitHub Actions cache (one entry per job, save on
+`master` only); it moved to Hugging Face Buckets only after 100+
+jobs outgrew the 10 GB/repo cache — unnecessary at this scale.
+We use sccache's GitHub-Actions-cache backend instead
+(`mozilla-actions/sccache-action`, `SCCACHE_GHA_ENABLED=true`,
+CMake compiler launchers), which needs no extra service.
+
+| Scenario | Compile step | Whole job | sccache |
+|---|---|---|---|
+| Cold (no cache) | 4m42s | 5m42s | 0/248 hits (populate) |
+| Warm, same NDK path | **13s** | **55s** | **248/248 hits** |
+| Warm + NDK toolcache cache | 14s | 73s | 248/248 hits |
+
+- **Cache-key trap (measured):** a "warm" run scored 0 hits when
+  the NDK install path changed (`~/.setup-ndk/...` vs
+  `/opt/hostedtoolcache/ndk/...`) — header paths in preprocessed
+  output differ, so every hash misses. Keep the NDK path stable.
+- **Rejected: setup-ndk `local-cache`** — restore lost clang
+  symlinks, configure failed (`clang: not a full path...`).
+- **Rejected: `actions/cache` of the NDK toolcache dir** — restore
+  took 6s but `setup-ndk` didn't recognize the restored dir
+  (hidden toolcache `.complete` marker isn't cached) and
+  re-downloaded (38s): net slower. Plain download (~32s) kept.
+- **Rejected: ARM runner for cross-compile** — `setup-ndk` errors
+  `Unsupported host "linux-arm64"`. ARM is used in `ci.yml`
+  (native tests, passes) where that's not an issue.
+- **Not adopted: per-variant matrix split** — each of 7 jobs would
+  recompile the common libraries; ~7x total CPU to save ~2 min
+  wall-clock on a free runner, and warm builds take 13s anyway.
+- **Adopted:** checkout@v7 / upload-artifact@v7 (Node 24),
+  Dependabot weekly for `github-actions`, `-j $(nproc)`, 60-min
+  job timeout, arch-generic (`uname -m`) readelf/strip paths.
+- **New `ci.yml`** (project code, x64+ARM `make test`/`make lib`,
+  x86 hwcaps demo) immediately found two portability bugs that
+  Termux/clang masked — fixed in `7eeb79d` (`_POSIX_C_SOURCE` for
+  `clock_gettime` under `-std=c11`; ARM-only helper compiled out
+  on x86). CI is green on both architectures (~16s/job).
