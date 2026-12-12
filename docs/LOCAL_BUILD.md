@@ -456,7 +456,14 @@ extra flags (OpenMP hello runs on 8 threads, C++23 and ASAN
 hellos run); patched MFAC Mesa still enumerates Vulkan 1.3.368
 with storageBuffer8BitAccess=true against libLLVM 23. Rollback:
 apt reinstall 21.1.8-3 core packages. Flang follow-on build
-remains (version-locked to libllvm 23.1.7). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+remains (version-locked to libllvm 23.1.7).
+
+Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
+same flags/workloads, phone): synthetic 300-template TU medians
+2.43s (23) vs 2.30s (21); llama.cpp `common/arg.cpp` medians
+27.13s (23) vs 26.79s (21). Compile-time parity within noise —
+Clang 23 brings language/feature currency, not faster builds on
+this silicon (generated-code performance not measured). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
 `apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
