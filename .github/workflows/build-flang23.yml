@@ -73,13 +73,22 @@ jobs:
           df -h | head -5
 
       - name: Install libllvm 23.1.7 debs into container prefix
+        # Mimic termux_step_get_dependencies: extract deb data.tar to /
+        # and write version stamps to $TERMUX_TOPDIR/.built-packages.
+        # (dpkg -i needs root, which the builder container user lacks.)
         run: |
           ./scripts/run-docker.sh bash -c '
-            set -x
-            DEBS=$(find output -name "*.deb" | sort)
-            sudo dpkg -i $DEBS || dpkg -i $DEBS
+            set -e
+            BP=/home/builder/.termux-build/.built-packages
+            mkdir -p "$BP"
+            for d in $(find output -name "*.deb" | sort); do
+              dpkg-deb -x "$d" /
+              pkg=$(dpkg-deb -f "$d" Package)
+              ver=$(dpkg-deb -f "$d" Version)
+              echo "$ver" > "$BP/$pkg"
+              echo "installed $pkg $ver"
+            done
             clang --version | head -2
-            dpkg -l libllvm clang | grep "^ii"
           '
 
       - name: Build flang (aarch64)
