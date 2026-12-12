@@ -147,24 +147,28 @@ index 0000000..0f2deee
 +       foreach(arg ${ARG_CMAKE_ARGS})
 diff --git a/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
 new file mode 100644
-index 0000000..435f81f
+index 0000000..7f0f904
 --- /dev/null
 +++ b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,21 @@
 +diff --git a/openmp/runtime/src/CMakeLists.txt b/openmp/runtime/src/CMakeLists.txt
 +--- a/openmp/runtime/src/CMakeLists.txt
 ++++ b/openmp/runtime/src/CMakeLists.txt
-+@@ -57,8 +57,13 @@ libomp_get_definitions_flags(LIBOMP_CONFIGURED_DEFINITIONS_FLAGS)
-+ add_definitions(${LIBOMP_CONFIGURED_DEFINITIONS_FLAGS})
++@@ -13,9 +13,12 @@
++ # The generated headers will be placed in clang's resource if using it to
++ # compile openmp in a runtimes-bootstrapping build.
++-if(LLVM_TREE_AVAILABLE AND LLVM_RUNTIMES_BUILD)
++-  set(LIBOMP_HEADERS_INTDIR ${LLVM_BINARY_DIR}/${LIBOMP_HEADERS_INSTALL_PATH})
++-else()
++-  set(LIBOMP_HEADERS_INTDIR ${CMAKE_CURRENT_BINARY_DIR})
++-endif()
+++# Termux cross-builds with the NDK clang, not the just-built clang:
+++# generating into the just-built resource dir either forces a
+++# -resource-dir injection that breaks the cross compiler's builtin
+++# headers, or finds the stale previous-version omp.h from the cross
+++# compiler's own resource dir. Generate into this binary dir instead
+++# (already first on the include path; install rules still copy the
+++# headers to the resource destination).
+++set(LIBOMP_HEADERS_INTDIR ${CMAKE_CURRENT_BINARY_DIR})
 + 
-+ # Set the -I includes for all sources
-++# Termux cross-builds with the NDK clang, whose resource dir still holds
-++# the previous LLVM version's omp.h (without omp_access_t). The generated
-++# omp.h lives in LIBOMP_HEADERS_INTDIR (main build resource dir in
-++# bootstrapping builds), so search it explicitly first.
-+ include_directories(
-+   ${CMAKE_CURRENT_BINARY_DIR}
-++  ${LIBOMP_HEADERS_INTDIR}
-+   ${LIBOMP_SRC_DIR}
-+   ${LIBOMP_SRC_DIR}/i18n
-+   ${LIBOMP_INC_DIR}
++ # Configure omp.h, kmp_config.h and omp-tools.h if necessary

@@ -137,7 +137,10 @@ for p in /home/builder/termux-packages/packages/libllvm/*.patch; do
   patch -p1 --forward --batch -i "$p" > /dev/null 2>&1 || echo "patch failed (continuing): $(basename "$p")"
 done
 grep -n "LIBOMP_HEADERS_INTDIR" openmp/runtime/src/CMakeLists.txt | head -3
-run_variant F NORES
+# SYSANDROID mirrors the full build (main-build cache forwards
+# CMAKE_SYSTEM_NAME=Android, which sets CMake's ANDROID var and enables
+# the nl_types stub include path in libomp).
+run_variant F NORES SYSANDROID
 echo "-- building omp target for variant F --"
 timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-F --target omp -j 4 > /tmp/llvm23/variant-F-build.log 2>&1
 echo "-- variant F omp build rc=$? --"

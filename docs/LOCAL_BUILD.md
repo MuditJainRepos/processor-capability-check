@@ -344,17 +344,23 @@ at recipe-patch level:
    `omp_access_t`) goes to the main-build resource dir, previously
    found implicitly via the injected `-resource-dir`; with that
    cleared, NDK Clang 21's stale resource `omp.h` (no `omp_access_t`)
-   wins. Fix: Termux patch file
-   `openmp-runtime-src-CMakeLists.txt.patch` adding
-   `${LIBOMP_HEADERS_INTDIR}` to libomp `include_directories`.
-   Validated by diag Variant F (patched sources, standalone runtimes
-   configure + `omp` target build): `kmp_csupport.cpp` compiles. Its
-   only failure was `kmp_i18n.cpp` `catopen` — a diag artifact: the
-   nl_types stub patch keys on CMake's `ANDROID` var, unset in the
-   standalone diag configure but forwarded in the real build.
+   wins. First fix attempt (add `${LIBOMP_HEADERS_INTDIR}` to libomp
+   `include_directories`, diag Variant F: `kmp_csupport.cpp`
+   compiles) failed in full build run 48925959127 — putting the whole
+   clang-23 resource include dir on `-I` shadows the resource
+   `stdint.h` wrapper and breaks Bionic `sys/types.h` in every libomp
+   TU (`uint32_t` unknown; diag missed this because its fake resource
+   dir contained only the generated headers). Final fix: Termux patch
+   `openmp-runtime-src-CMakeLists.txt.patch` generating the headers
+   into libomp's own binary dir (`LIBOMP_HEADERS_INTDIR` =
+   `CMAKE_CURRENT_BINARY_DIR`, already first on the include path;
+   install rules still copy them to the resource destination).
+   Diag Variant F also needs `CMAKE_SYSTEM_NAME=Android` (forwarded
+   by the real build) for the nl_types stub include (`ANDROID` var);
+   without it `kmp_i18n.cpp` `catopen` errors are a diag artifact.
 
-Full build run 48925959127 in progress at draft time (outcome to be
-appended). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+Full build with fix v2 in progress at draft time (outcome appended
+on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
 `apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
