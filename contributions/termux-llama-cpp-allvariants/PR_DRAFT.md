@@ -4,14 +4,19 @@
 (https://github.com/termux/termux-packages/pull/34111), from fork
 branch `MuditJainRepos:enhance-llama-cpp-all-variants`. Reviewer
 SjnExe's comments were addressed (commits squashed to a single
-commit `8913caa`, `-DGGML_NATIVE=OFF` moved to the top-level args).
-The fork-Actions Termux build test then **passed** (fork Packages
+commit, `-DGGML_NATIVE=OFF` moved to the top-level args, and an
+`Assisted-by: Muse Ember (OpenCode)` footer added to the commit
+description per his format). The fork-Actions Termux build test then **passed** (fork Packages
 run 48844758780 attempt 2, 2026-12-11: `build (aarch64)` success
 producing `llama-cpp_1.1.1-3_aarch64.deb`, `build (x86_64)` success,
 arm/i686/buildorder pass; attempt 1's aarch64 failure was a ghcr.io
 Docker-image pull `EOF` before compilation), and the PR was marked
-**ready for review**. Upstream Termux CI has not reported yet
-(maintainer-triggered). Prepared from
+**ready for review**. Upstream Termux CI then **passed** on that
+tree (run 48843996518: aarch64 6m34s, x86_64 6m58s, all checks
+green); a subsequent message-only amend (tree identical, commit now
+`9bedc42`) reset upstream checks pending re-approval. Maintainer
+lic183 noted the same option was previously enabled for `ollama`
+(commit `b5a591e`). Prepared from
 measurements on one device (details and limits below). The patch itself is
 [`llama-cpp-allvariants.patch`](llama-cpp-allvariants.patch) (verified to
 apply cleanly to today's master `packages/llama-cpp/build.sh`).
