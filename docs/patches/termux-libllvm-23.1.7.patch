@@ -22,7 +22,7 @@ index cb847e0..3efa2f7 100644
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_HOSTBUILD=true
 diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
-index c9f0672..1a85481 100644
+index c9f0672..aecebe1 100644
 --- a/packages/libllvm/build.sh
 +++ b/packages/libllvm/build.sh
 @@ -4,9 +4,8 @@ TERMUX_PKG_LICENSE="Apache-2.0, NCSA"
@@ -37,7 +37,15 @@ index c9f0672..1a85481 100644
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_SRCURL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
  TERMUX_PKG_HOSTBUILD=true
-@@ -111,8 +110,24 @@ termux_step_pre_configure() {
+@@ -36,6 +35,7 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+ -DCLANG_TOOL_C_INDEX_TEST_BUILD=OFF
+ -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON
+ -DLLVM_LINK_LLVM_DYLIB=ON
++-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON
+ -DLLDB_ENABLE_PYTHON=ON
+ -DLLDB_PYTHON_RELATIVE_PATH=lib/python${TERMUX_PYTHON_VERSION}/site-packages
+ -DLLDB_PYTHON_EXE_RELATIVE_PATH=bin/python${TERMUX_PYTHON_VERSION}
+@@ -111,8 +111,24 @@ termux_step_pre_configure() {
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DDEFAULT_SYSROOT=$default_sysroot"
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCLANG_PREFIX_SUBDIR=$TERMUX__PREFIX_SUBDIR"
  
@@ -81,6 +89,28 @@ index 4e705d0..7165a3e 100644
  @@ -5370,6 +5370,12 @@
     Visibility<[ClangOption, FlangOption]>,
     HelpText<"Add -rpath with architecture-specific resource directory to the linker flags. "
+diff --git a/packages/libllvm/libcompiler-rt.subpackage.sh b/packages/libllvm/libcompiler-rt.subpackage.sh
+index 2c3f4cc..c38348d 100644
+--- a/packages/libllvm/libcompiler-rt.subpackage.sh
++++ b/packages/libllvm/libcompiler-rt.subpackage.sh
+@@ -7,7 +7,7 @@ include/sanitizer/
+ include/xray/
+ lib/clang/*/bin/asan_device_setup
+ lib/clang/*/bin/hwasan_symbolize
+-lib/clang/*/lib/linux/
++lib/clang/*/lib/*/
+ lib/clang/*/share/asan_ignorelist.txt
+ lib/clang/*/share/cfi_ignorelist.txt
+ lib/clang/*/share/hwasan_ignorelist.txt
+@@ -21,7 +21,7 @@ TERMUX_SUBPKG_CONFLICTS="libllvm (<< 21.1.3), ndk-multilib (<< 23b-6)"
+ 
+ termux_step_create_subpkg_debscripts() {
+ 	local RT_OPT_DIR="$TERMUX_PREFIX/opt/ndk-multilib/cross-compiler-rt"
+-	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/linux"
++	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
+ 
+ 	cat <<- EOF > ./triggers
+ 	interest-noawait $RT_OPT_DIR
 diff --git a/packages/libllvm/lld-ELF-Relocations.cpp.patch b/packages/libllvm/lld-ELF-Relocations.cpp.patch
 index bda3f87..211e181 100644
 --- a/packages/libllvm/lld-ELF-Relocations.cpp.patch

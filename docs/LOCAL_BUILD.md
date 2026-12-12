@@ -428,6 +428,22 @@ the main libllvm deb harmlessly. Docs-man targets, LLDB python
 args, MLIR aggregate option all verified still present in 23.1.7.
 Undefined-symbol massage checks are warn-by-default in this recipe.
 
+4. **Per-target runtime dir layout mismatch** (caught by extracted-deb
+   test of the first successful build, run 48967197706): the LLVM 23
+   driver resolves compiler-rt under `lib/clang/23/lib/<triple>/`
+   (`libclang_rt.builtins.a`, no suffix — `ToolChain.cpp`
+   `getRuntimePath`/`getFallbackAndroidTargetPath`), but the build
+   defaults `LLVM_ENABLE_PER_TARGET_RUNTIME_DIR` OFF for Android
+   (default ON only for `BSD|Linux|OS390|AIX`), installing to
+   `lib/linux/libclang_rt.builtins-aarch64.a` — linking fails on
+   an installed toolchain. Fix: force
+   `-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON` in the recipe (diag J:
+   standalone PER_TARGET=ON configure installs
+   `lib/<triple>/libclang_rt.builtins.a`), update the
+   libcompiler-rt subpackage glob to `lib/clang/*/lib/*/` and its
+   ndk-multilib RT_PATH to the per-target dir. Symlink experiment
+   on extracted debs confirmed contents are otherwise compatible.
+
 Full build with all fixes in progress at draft time
 (outcome appended on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
