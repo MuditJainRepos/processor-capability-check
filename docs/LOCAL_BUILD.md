@@ -291,7 +291,11 @@ it does not run to completion yet. With integer-dot also disabled
 (`GGML_VK_DISABLE_INTEGER_DOT_PRODUCT=1`, the #33922 gate), the full
 stack is correct end-to-end: perplexity 1.0277 (CPU 1.0274) and
 llama-bench `-ngl 0` pp512 130.9 / tg128 41.5 t/s (single runs; CPU
-all-variants medians are 86.6 / 33.2). Conclusion: a6xx hardware does
+all-variants medians are 86.6 / 33.2). Publication-grade protocol
+medians (2026-12-12, `docs/llvm23/mesa-bench-2026-12-12.md`): GPU
+hybrid pp512 128.72 / tg128 31.19 vs CPU 92.80 / 30.50 — prompt gain
+is real and consistent, generation is equal within noise (the 41.5
+single-run was a good draw, not a median). Conclusion: a6xx hardware does
 support typed 8-bit SSBO loads — Mesa’s per-generation prop gate, not
 the silicon, was the blocker for quant compute. Proper upstreaming
 needs the Mesa change reviewed for the descriptor-layout assumptions
