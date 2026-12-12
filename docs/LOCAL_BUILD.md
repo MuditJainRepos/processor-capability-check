@@ -355,6 +355,16 @@ at recipe-patch level:
    into libomp's own binary dir (`LIBOMP_HEADERS_INTDIR` =
    `CMAKE_CURRENT_BINARY_DIR`, already first on the include path;
    install rules still copy them to the resource destination).
+   Upstream PR #156018 (2025) documents this exact conflict —
+   foreign compiler + just-built resource headers "will conflict
+   with CMAKE_CXX_COMPILER's internal headers" — and endorses
+   `CMAKE_CURRENT_BINARY_DIR` ("what the OpenMP standalone build
+   does") for that case; v2 applies the same choice to the
+   bootstrapping+foreign-clang combination. Next-stage audit:
+   docs-{llvm,clang}-man targets, LLDB python relative-path args and
+   `MLIR_INSTALL_AGGREGATE_OBJECTS` all still exist in 23.1.7;
+   `FLANG_ENABLE_FLANG_RT` already existed in 21.1.8 and Termux's
+   standalone flang configure path is unaffected.
    Diag Variant F also needs `CMAKE_SYSTEM_NAME=Android` (forwarded
    by the real build) for the nl_types stub include (`ANDROID` var);
    without it `kmp_i18n.cpp` `catopen` errors are a diag artifact.
