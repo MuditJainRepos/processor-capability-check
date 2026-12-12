@@ -444,16 +444,19 @@ Undefined-symbol massage checks are warn-by-default in this recipe.
    ndk-multilib RT_PATH to the per-target dir. Symlink experiment
    on extracted debs confirmed contents are otherwise compatible.
 
-Outcome: build v7 (run 48984910203) succeeded (19:19 IST
-completion of the v6-layout build was superseded by v7 at
-21:53 IST with all fixes); 10 debs, 221MB total. Extracted-deb
-tests (`docs/llvm23/test-clang23.sh 48984910203`, clean staging
+Outcome: build v7 (run 48984910203) succeeded (21:53 IST, all
+fixes); 10 debs, 221MB total. Extracted-deb tests
+(`docs/llvm23/test-clang23.sh 48984910203`, clean staging
 root): Clang 23.1.7 runs, C hello compiles/links/runs via direct
 driver and triple wrapper (per-target builtins path verified),
-C++23 hello with libc++ works, ASAN hello works — installable
-as-is. `dpkg` install on the phone is the remaining step
-(rollback: apt reinstall 21.1.8-3 core packages); flang follow-on
-build after install. Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+C++23 hello with libc++ works, ASAN hello works. Installed via
+dpkg the same evening (21:58 IST): system clang/clang++/lld/
+llvm-config all 23.1.7; installed-toolchain checks pass with no
+extra flags (OpenMP hello runs on 8 threads, C++23 and ASAN
+hellos run); patched MFAC Mesa still enumerates Vulkan 1.3.368
+with storageBuffer8BitAccess=true against libLLVM 23. Rollback:
+apt reinstall 21.1.8-3 core packages. Flang follow-on build
+remains (version-locked to libllvm 23.1.7). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
 `apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
