@@ -461,9 +461,15 @@ remains (version-locked to libllvm 23.1.7).
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
 2.43s (23) vs 2.30s (21); llama.cpp `common/arg.cpp` medians
-27.13s (23) vs 26.79s (21). Compile-time parity within noise —
-Clang 23 brings language/feature currency, not faster builds on
-this silicon (generated-code performance not measured). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+27.13s (23) vs 26.79s (21). Compile-time parity within noise.
+Generated-code A/B (llama.cpp all-variants, same flags, interleaved
+cooled rounds, Qwen2.5-0.5B Q4_K_M `-p 512 -n 128 -t 4 -r 3`):
+prompt medians 83.08 (23) vs 82.36 (21) t/s — parity, 23 ahead in
+all 3 paired rounds by 1–21%; generation medians 33.16 vs 24.34 —
+direction favors 23 (ahead 2/3 rounds) but ranges overlap widely
+(23: 26.5–36.6, 21: 21.2–37.4), so tg is suggestive, not conclusive.
+No regression from Clang 23; possible small gain. Microbench
+runtime (FP/int8/FMA mix): 1.82s (23) vs 1.87s (21) medians. Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
 `apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
