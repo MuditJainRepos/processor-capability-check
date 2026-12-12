@@ -75,6 +75,7 @@ run_variant() {
       LINKER1) linker="$TC/bin/ld.lld" ;;
       TARGET24) target="aarch64-linux-android24" ;;
       SYSANDROID) extra+=(-DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_PROCESSOR=aarch64) ;;
+      PL24) extra+=(-DANDROID_PLATFORM_LEVEL=24 -DCMAKE_SYSTEM_VERSION=24) ;;
     esac
     shift
   done
@@ -113,6 +114,7 @@ run_variant() {
     -S "$SRC/runtimes" -B "$B" > "/tmp/llvm23/variant-$name.log" 2>&1
   echo "-- variant $name rc=$? --"
   grep -E "compiler ABI info|Could NOT find Threads|HAVE_FFI_CALL" "/tmp/llvm23/variant-$name.log" | head -6
+  tail -25 "/tmp/llvm23/variant-$name.log"
   echo "-- CMakeError.log (first failing check) --"
   sed -n '/^Determining if the.*works/p;/^Determining if the.*is found/,+0p' "$B/CMakeFiles/CMakeError.log" 2>/dev/null | head -5
   grep -A6 "try_compile\|ABI" "$B/CMakeFiles/CMakeError.log" 2>/dev/null | head -25
@@ -184,4 +186,18 @@ timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-G --target omp -j 4 > /tmp/llv
 echo "-- variant G omp build rc=$? --"
 grep -E "FAILED:|error:" /tmp/llvm23/variant-G-build.log | head -15
 tail -3 /tmp/llvm23/variant-G-build.log
+
+echo "===== VARIANT H (bootstrapping B + SYSTEM_NAME=Android + PLATFORM_LEVEL=24) ====="
+# Build-v2 failure analysis: runtimes sub-build never receives
+# CMAKE_SYSTEM_NAME=Android, so CMake's ANDROID var is false and the
+# Termux nl_types stub include dir is not added -> kmp_i18n.cpp
+# catopen/catgets/catclose undeclared at API 24. H tests whether
+# forwarding system name + platform level (via RUNTIMES_CMAKE_ARGS in
+# the recipe) fixes the bootstrapping configure + omp build.
+run_variant H NORES SYSANDROID PL24
+echo "-- building omp target for variant H --"
+timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-H --target omp -j 4 > /tmp/llvm23/variant-H-build.log 2>&1
+echo "-- variant H omp build rc=$? --"
+grep -E "FAILED:|error:|kmp_i18n" /tmp/llvm23/variant-H-build.log | head -15
+tail -3 /tmp/llvm23/variant-H-build.log
 echo "=== DIAG DONE ==="

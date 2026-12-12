@@ -388,8 +388,25 @@ recipe already builds flang-rt as a standalone runtimes build through
 pattern if bootstrapping patches keep failing (fallback: restructure
 compiler-rt/openmp as standalone runtimes steps like flang-rt/conda).
 
-Full build with fix v2 in progress at draft time (outcome appended
-on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+3. **Runtimes sub-build never receives `CMAKE_SYSTEM_NAME=Android`**
+   (build run 48933436981 with fix v2: passed libomp header stage,
+   failed at `kmp_i18n.cpp: error: use of undeclared identifier
+   'catopen'` at API 24). Termux's nl_types stub patch adds its
+   include dir under `if(ANDROID)`; the bootstrapping sub-configure
+   defaults to host Linux system name (ExternalProject forwards
+   compilers/toolchain triple but not system name — the class of
+   forwarding loss upstream #203504 tried to fix), so the stub
+   header is missed and Bionic's API-24 `nl_types.h` (catopen is
+   API 26+) leaves the calls undeclared. It worked in projects mode
+   because the main build has `CMAKE_SYSTEM_NAME=Android`.
+   Candidate fix: forward `-DCMAKE_SYSTEM_NAME=Android
+   -DANDROID_PLATFORM_LEVEL=24` via `RUNTIMES_CMAKE_ARGS` (diag
+   Variant H validates first); fallback is the standalone-runtimes
+   restructure (diag Variant G passed: standalone configure + omp
+   build rc=0 with full Termux-style args).
+
+Full build with fix v2 failed as in (3); outcome of the
+system-name forwarding fix to be appended. Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
 `apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
