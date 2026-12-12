@@ -146,4 +146,42 @@ timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-F --target omp -j 4 > /tmp/llv
 echo "-- variant F omp build rc=$? --"
 grep -E "kmp_csupport|error:|FAILED" /tmp/llvm23/variant-F-build.log | head -15
 tail -3 /tmp/llvm23/variant-F-build.log
+
+echo "===== VARIANT G (standalone runtimes, Termux-style args, build omp) ====="
+# Fallback design validation: standalone runtimes build (flang-rt/conda
+# pattern) instead of bootstrapping ExternalProject. Sources in $SRC are
+# already patched by the F section. Needs LLVM/Clang CMake packages:
+# try the docker prefix, else apt-download Termux libllvm/clang debs.
+FL=/data/data/com.termux/files/usr
+if [ ! -f "$FL/lib/cmake/llvm/LLVMConfig.cmake" ]; then
+  echo "-- G: downloading libllvm/clang debs for CMake packages --"
+  mkdir -p /tmp/fakellvm/root && cd /tmp/fakellvm
+  (apt-get download libllvm clang 2>/dev/null || apt download libllvm clang 2>/dev/null || true)
+  for d in *.deb; do [ -f "$d" ] && dpkg-deb -x "$d" /tmp/fakellvm/root; done
+  FL=$(dirname "$(find /tmp/fakellvm/root -name LLVMConfig.cmake -print -quit | sed 's|/lib/cmake/llvm/LLVMConfig.cmake||')")
+  cd /tmp/llvm23
+fi
+echo "-- G: LLVM package prefix FL=$FL --"
+find "$FL" -name "LLVMConfig.cmake" -o -name "ClangConfig.cmake" 2>/dev/null | head -4
+rm -rf /tmp/llvm23/bins-G
+timeout 600 "$CMAKE_BIN" -G "$GEN" \
+  -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=24 \
+  -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_CROSSCOMPILING=True \
+  -DCMAKE_C_COMPILER=$TC/bin/clang -DCMAKE_CXX_COMPILER=$TC/bin/clang++ \
+  "-DCMAKE_C_FLAGS=--target=aarch64-linux-android24" \
+  "-DCMAKE_CXX_FLAGS=--target=aarch64-linux-android24" \
+  -DCMAKE_SYSROOT=$TC/sysroot \
+  -DCMAKE_FIND_ROOT_PATH=/data/data/com.termux/files/usr \
+  -DLLVM_BINARY_DIR=$FL \
+  "-DLLVM_ENABLE_RUNTIMES=compiler-rt;openmp" \
+  -DOPENMP_ENABLE_LIBOMPTARGET=OFF -DLIBOMP_ENABLE_SHARED=FALSE \
+  -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON \
+  -S "$SRC/runtimes" -B /tmp/llvm23/bins-G \
+  > /tmp/llvm23/variant-G.log 2>&1
+echo "-- variant G configure rc=$? --"
+grep -E "compiler ABI info|Could NOT find Threads|CMake Error|OpenMP|Standalone|stand" /tmp/llvm23/variant-G.log | head -12
+timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-G --target omp -j 4 > /tmp/llvm23/variant-G-build.log 2>&1
+echo "-- variant G omp build rc=$? --"
+grep -E "FAILED:|error:" /tmp/llvm23/variant-G-build.log | head -15
+tail -3 /tmp/llvm23/variant-G-build.log
 echo "=== DIAG DONE ==="
