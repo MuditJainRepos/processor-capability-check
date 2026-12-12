@@ -296,3 +296,75 @@ support typed 8-bit SSBO loads — Mesa’s per-generation prop gate, not
 the silicon, was the blocker for quant compute. Proper upstreaming
 needs the Mesa change reviewed for the descriptor-layout assumptions
 and the ggml int-dot gate (#33922) for the remaining matmul shapes.
+
+## LLVM 23.1.7 on Termux: local test build (in progress)
+
+Installed toolchain is Clang 21.1.8; latest upstream LLVM is 23.1.7
+(2026-12-02; 23.1.8 due 2026-12-15). In Termux, clang/lld/llvm are built
+by `packages/libllvm` (+ `packages/flang`, version-locked to libllvm).
+Upstream state at time of writing: PR #29045 (→22.1.8, all-arch CI green,
+stalled on maintainer final checks since Nov 2026) and draft PR #32727
+(→23.1.3, builds failing on all arches; maintainer wants 22 landed
+first). Per local-phone-only decision: direct jump 21.1.8 → 23.1.7 in
+our own fork recipe (`docs/patches/termux-libllvm-23.1.7.patch`,
+applied to upstream master in GitHub Actions, mirroring upstream
+`packages.yml`). No upstream PR.
+
+Recipe changes vs master: version/SHA bumps (src tarball
+`dad1251b…923c`, Linux-X64 `18d3b71c…48d78` for flang), drop
+`TERMUX_PKG_REVISION=3`, `compiler-rt;openmp` move from
+`LLVM_ENABLE_PROJECTS` to `LLVM_ENABLE_RUNTIMES` (mandatory in 23:
+openmp projects mode is a hard error upstream), refresh
+`clang-Options-Options.td` (renamed upstream), `lld-ELF-Relocations`,
+`lldb-ArchSpec` patches (from #32727). Two further bugs found and fixed
+at recipe-patch level:
+
+1. **Runtimes `-resource-dir` injection breaks configure** (the #32727
+   all-arch failure). LLVM's `LLVMExternalProjectUtils` cross branch
+   forwards `-DCMAKE_*_FLAGS_INIT=-resource-dir=<main build>/lib/clang/23`
+   to the runtimes sub-build. Termux cross-compiles runtimes with the
+   **NDK Clang 21**, not the just-built Clang 23, whose builtin headers
+   then fail (`Detecting C compiler ABI info - failed` → every feature
+   test fails → `Could NOT find Threads`). Proven by standalone
+   configure variants in the Termux docker (diag runs
+   48868578270/48869816126/48871054790): only the no-resource-dir
+   variant configures (rc=0); linker form, target triple and system
+   name toggles are innocent (multi-word `CMAKE_LINKER` also innocent —
+   disproven by mini-CMake experiment). Fix: Termux patch file
+   `llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch` clearing
+   the injection (`-DCMAKE_${type}_FLAGS_INIT=`).
+2. **Generated `omp.h` not found by libomp compile** (build run
+   48872436893 reached 9730/10710 targets, then
+   `kmp_csupport.cpp: error: unknown type name 'omp_access_t'`).
+   In bootstrapping builds the generated LLVM-23 `omp.h` (defines
+   `omp_access_t`) goes to the main-build resource dir, previously
+   found implicitly via the injected `-resource-dir`; with that
+   cleared, NDK Clang 21's stale resource `omp.h` (no `omp_access_t`)
+   wins. Fix: Termux patch file
+   `openmp-runtime-src-CMakeLists.txt.patch` adding
+   `${LIBOMP_HEADERS_INTDIR}` to libomp `include_directories`.
+   Validated by diag Variant F (patched sources, standalone runtimes
+   configure + `omp` target build): `kmp_csupport.cpp` compiles. Its
+   only failure was `kmp_i18n.cpp` `catopen` — a diag artifact: the
+   nl_types stub patch keys on CMake's `ANDROID` var, unset in the
+   standalone diag configure but forwarded in the real build.
+
+Full build run 48925959127 in progress at draft time (outcome to be
+appended). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
+debs to a staging root and tests clang-23 (version, resource dir,
+C/C++/ASAN compiles) before any `dpkg` install; rollback is
+`apt install libllvm=21.1.8-3 clang=21.1.8-3 llvm=21.1.8-3
+lld=21.1.8-3 libcompiler-rt=21.1.8-3`. Only the core 21.1.8 packages
+are installed on this phone (no flang/llvmlite), so local install risk
+is mainly mesa-family libLLVM soname. Flang (version-locked) is a
+follow-on build once libllvm 23 debs install cleanly. Subpackage
+includes are glob-heavy; preliminary audit expects LLVM 23's new
+binaries to categorize correctly.
+
+Upstream threads checked 2026-12-12 (read-only): Mesa #17241 got a
+reply from pixelcluster — using unadvertised functionality is app-side
+UB and Mesa intentionally does not guard it (closes the hard-fail
+question), while Turnip `storageBuffer8BitAccess` support itself is
+"a different story" (gen3 patch direction not dismissed; ggml-side
+gate remains the app-side complement). ggml #34420 unchanged (awaiting
+maintainer on apiVersion-gate form). Termux #29045/#32727 unchanged.
