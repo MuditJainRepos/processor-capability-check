@@ -413,6 +413,18 @@ compiler-rt/openmp as standalone runtimes steps like flang-rt/conda).
    standalone configure + omp build rc=0 with full Termux-style
    args).
 
+Predictive audit for the post-compile stages (no failures
+expected): LLVM 23 removes the `bugpoint` tool (explicit in the
+llvm subpackage) and adds `llubi`, `llvm-cas`, `llvm-ir2vec`,
+`llvm-offload-{binary,wrapper}`, `clang-ssaf-*` — missing/unmatched
+subpackage files are warning-only in Termux massage
+(`termux_create_debian_subpackages.sh`: "WARNING: tried to add …
+but could not find it"), and the `bin/llvm!(…)` extglob captures
+the new llvm-* tools; strays (`llubi`, `yaml2macho-core`) land in
+the main libllvm deb harmlessly. Docs-man targets, LLDB python
+args, MLIR aggregate option all verified still present in 23.1.7.
+Undefined-symbol massage checks are warn-by-default in this recipe.
+
 Full build with all fixes in progress at draft time
 (outcome appended on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
