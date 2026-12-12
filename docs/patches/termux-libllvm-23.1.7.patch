@@ -145,3 +145,26 @@ index 0000000..0f2deee
 +       endforeach()
 +       string(REPLACE ";" "|" flag_string "${flag_types}")
 +       foreach(arg ${ARG_CMAKE_ARGS})
+diff --git a/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
+new file mode 100644
+index 0000000..435f81f
+--- /dev/null
++++ b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
+@@ -0,0 +1,17 @@
++diff --git a/openmp/runtime/src/CMakeLists.txt b/openmp/runtime/src/CMakeLists.txt
++--- a/openmp/runtime/src/CMakeLists.txt
+++++ b/openmp/runtime/src/CMakeLists.txt
++@@ -57,8 +57,13 @@ libomp_get_definitions_flags(LIBOMP_CONFIGURED_DEFINITIONS_FLAGS)
++ add_definitions(${LIBOMP_CONFIGURED_DEFINITIONS_FLAGS})
++ 
++ # Set the -I includes for all sources
+++# Termux cross-builds with the NDK clang, whose resource dir still holds
+++# the previous LLVM version's omp.h (without omp_access_t). The generated
+++# omp.h lives in LIBOMP_HEADERS_INTDIR (main build resource dir in
+++# bootstrapping builds), so search it explicitly first.
++ include_directories(
++   ${CMAKE_CURRENT_BINARY_DIR}
+++  ${LIBOMP_HEADERS_INTDIR}
++   ${LIBOMP_SRC_DIR}
++   ${LIBOMP_SRC_DIR}/i18n
++   ${LIBOMP_INC_DIR}

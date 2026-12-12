@@ -124,4 +124,23 @@ run_variant B NORES
 run_variant C LINKER1
 run_variant D TARGET24
 run_variant E SYSANDROID
+
+echo "===== VARIANT F (all Termux libllvm patches applied, build omp target) ====="
+# Apply the recipe patches (incl. LLVMExternalProjectUtils resource-dir fix
+# and openmp include-directories fix) to the extracted source, configure
+# like B (the patched utils file clears the injection itself; NORES is
+# belt-and-braces), then compile libomp only. This reproduces the
+# kmp_csupport.cpp omp_access_t failure from build run 48872436893 if the
+# include fix is missing/wrong, in minutes instead of a full build.
+cd "$SRC" || exit 1
+for p in /home/builder/termux-packages/packages/libllvm/*.patch; do
+  patch -p1 --forward --batch -i "$p" > /dev/null 2>&1 || echo "patch failed (continuing): $(basename "$p")"
+done
+grep -n "LIBOMP_HEADERS_INTDIR" openmp/runtime/src/CMakeLists.txt | head -3
+run_variant F NORES
+echo "-- building omp target for variant F --"
+timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-F --target omp -j 4 > /tmp/llvm23/variant-F-build.log 2>&1
+echo "-- variant F omp build rc=$? --"
+grep -E "kmp_csupport|error:|FAILED" /tmp/llvm23/variant-F-build.log | head -15
+tail -3 /tmp/llvm23/variant-F-build.log
 echo "=== DIAG DONE ==="
