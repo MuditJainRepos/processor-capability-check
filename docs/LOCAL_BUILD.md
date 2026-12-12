@@ -401,12 +401,15 @@ compiler-rt/openmp as standalone runtimes steps like flang-rt/conda).
    because the main build has `CMAKE_SYSTEM_NAME=Android`.
    Fix: forward `-DCMAKE_SYSTEM_NAME=Android
    -DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL
-   -DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL` via
-   `RUNTIMES_CMAKE_ARGS` in `libllvm/build.sh` pre_configure
-   (SYSTEM_VERSION is required: Android-Determine.cmake errors
-   `CMAKE_SYSTEM_VERSION='' is not an integer` when detection from
-   the plain cross clang fails — build run 48947465856 reached
-   runtimes configure at 9231/10710 targets and died there).
+   -DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL
+   -DCMAKE_SYSTEM_PROCESSOR=<arch>` via `RUNTIMES_CMAKE_ARGS` in
+   `libllvm/build.sh` pre_configure. All three are required:
+   SYSTEM_VERSION for Android-Determine's API integer check (build
+   run 48947465856 died there at runtimes configure), PROCESSOR so
+   arch/ABI detection yields arm64-v8a/aarch64 instead of falling
+   back to arm/armeabi/armv5te (build run 48957648583 died with
+   `LIBOMP_ARCH = '' unknown` after every OpenMP flag test failed
+   under the wrong arch target).
    Diag Variant H validated first (bootstrapping configure rc=0,
    omp build rc=0, `kmp_i18n.cpp` compiles); fallback remains the
    standalone-runtimes restructure (diag Variant G passed:

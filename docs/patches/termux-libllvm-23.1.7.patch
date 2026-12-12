@@ -22,7 +22,7 @@ index cb847e0..3efa2f7 100644
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_HOSTBUILD=true
 diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
-index c9f0672..e2d33e0 100644
+index c9f0672..1a85481 100644
 --- a/packages/libllvm/build.sh
 +++ b/packages/libllvm/build.sh
 @@ -4,9 +4,8 @@ TERMUX_PKG_LICENSE="Apache-2.0, NCSA"
@@ -37,7 +37,7 @@ index c9f0672..e2d33e0 100644
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_SRCURL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
  TERMUX_PKG_HOSTBUILD=true
-@@ -111,8 +110,21 @@ termux_step_pre_configure() {
+@@ -111,8 +110,24 @@ termux_step_pre_configure() {
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DDEFAULT_SYSROOT=$default_sysroot"
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCLANG_PREFIX_SUBDIR=$TERMUX__PREFIX_SUBDIR"
  
@@ -48,15 +48,18 @@ index c9f0672..e2d33e0 100644
 +	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=$llvm_runtimes"
 +	# The bootstrapping runtimes sub-build is configured by CMake
 +	# ExternalProject, which forwards compilers/target triple but not
-+	# CMAKE_SYSTEM_NAME. Without it the sub-build defaults to the host
-+	# (Linux) system, CMake's ANDROID var stays false, and libomp
-+	# misses the nl_types stub headers (kmp_i18n.cpp catopen errors
-+	# at API 24). Forward system name + platform level + system
-+	# version explicitly (Android-Determine.cmake requires
-+	# CMAKE_SYSTEM_VERSION to be the API integer when detection from
-+	# the plain cross clang fails). Validated by diag Variant H
-+	# (bootstrapping configure + omp build).
-+	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DRUNTIMES_CMAKE_ARGS=-DCMAKE_SYSTEM_NAME=Android;-DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL;-DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL"
++	# CMAKE_SYSTEM_NAME/PROCESSOR/VERSION. Without them the sub-build
++	# defaults to the host (Linux) system, CMake's ANDROID var stays
++	# false (libomp misses the nl_types stub headers: kmp_i18n.cpp
++	# catopen errors at API 24), Android arch detection falls back
++	# to arm/armeabi (LIBOMP_ARCH unknown), and Android-Determine
++	# requires CMAKE_SYSTEM_VERSION to be the API integer when
++	# detection from the plain cross clang fails. Forward all three
++	# explicitly. Validated by diag Variant H (bootstrapping
++	# configure + omp build).
++	local cmake_proc="$TERMUX_ARCH"
++	test "$cmake_proc" == "arm" && cmake_proc='armv7-a'
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DRUNTIMES_CMAKE_ARGS=-DCMAKE_SYSTEM_NAME=Android;-DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL;-DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL;-DCMAKE_SYSTEM_PROCESSOR=$cmake_proc"
  
  	# see CMakeLists.txt and tools/clang/CMakeLists.txt
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_TARGET_ARCH=$llvm_target_arch"
