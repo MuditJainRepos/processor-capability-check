@@ -1,0 +1,103 @@
+name: Build flang 23.1.7 (aarch64 test deb)
+
+# Builds Termux flang at LLVM 23.1.7 for aarch64 using upstream
+# termux-packages' build system in docker. Depends on libllvm/clang/
+# lld/mlir 23.1.7 (version-locked): installs the libllvm debs built by
+# run 48984910203 (build-libllvm23.yml) into the container prefix
+# first, avoiding a full libllvm rebuild. Recipe:
+# docs/patches/termux-libllvm-23.1.7.patch (flang hunks) applied to
+# upstream master. Test builds only: not an upstream PR.
+# termux-packages is checked out at the workspace root so its local
+# composite actions (zram) resolve scripts/ correctly.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - buildopt/local-build-speed
+    paths:
+      - .github/workflows/build-flang23.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-flang23
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LIBLLVM_RUN_ID: "48984910203"
+    steps:
+      - name: Checkout termux-packages repo (root)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: termux/termux-packages
+          fetch-depth: 1
+
+      - name: Checkout this repo (recipe patch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: patch-src
+
+      - name: Apply libllvm/flang 23.1.7 recipe patch
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch" && echo "patch applies cleanly"
+          git apply "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch"
+          grep -E "^TERMUX_PKG_VERSION" packages/libllvm/build.sh packages/flang/build.sh
+
+      - name: Download libllvm 23.1.7 debs from previous run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p output
+          gh run download "$LIBLLVM_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "libllvm23-debs-*" --dir output
+          find output -name '*.deb' | sort
+
+      - name: Enable zram
+        uses: ./.github/actions/zram
+        with:
+          algorithm: zstd
+          size: 16G
+          priority: 100
+          device_name: /dev/zram0
+
+      - name: Load docker image and free disk space
+        run: |
+          ./scripts/run-docker.sh true || true
+          ./scripts/free-space.sh || true
+          df -h | head -5
+
+      - name: Install libllvm 23.1.7 debs into container prefix
+        run: |
+          ./scripts/run-docker.sh bash -c '
+            set -x
+            DEBS=$(find output -name "*.deb" | sort)
+            sudo dpkg -i $DEBS || dpkg -i $DEBS
+            clang --version | head -2
+            dpkg -l libllvm clang | grep "^ii"
+          '
+
+      - name: Build flang (aarch64)
+        run: ./scripts/run-docker.sh -d ./build-package.sh -C -a aarch64 flang
+
+      - name: Collect debs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find output -name '*.deb' -type f -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -lh artifacts/ | head -20
+          du -sh artifacts
+
+      - name: Upload debs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flang23-debs-${{ github.sha }}
+          path: artifacts
+          include-hidden-files: true
+          compression-level: 0
