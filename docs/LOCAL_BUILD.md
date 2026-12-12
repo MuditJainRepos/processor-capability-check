@@ -359,6 +359,25 @@ at recipe-patch level:
    by the real build) for the nl_types stub include (`ANDROID` var);
    without it `kmp_i18n.cpp` `catopen` errors are a diag artifact.
 
+Research (2026-12-12, three directions): (1) Upstream: the
+`-resource-dir` injection came from PR #87330 (2024) for just-built-
+Clang bootstrapping; 2026 history shows ongoing churn forwarding
+variables to runtimes sub-builds (`CMAKE_SYSTEM_NAME` passthrough
+#203504 reverted twice, ZLIB/Python passthrough fixes) — sub-configure
+variable loss is a known upstream pain point. LLVM issue #87026
+(RISC-V) reports the same class: runtimes-mode OpenMP "cannot find
+Threads" while the main build finds them; workaround was explicit
+`RUNTIMES_CMAKE_ARGS` sysroot flags. (2) Other packagers: conda-forge
+ships llvm-openmp 23.1.7 via a *standalone* runtimes build with full
+cross-toolchain args against a prebuilt target LLVM; AOSP builds
+libomp with stage-2 (just-built) Clang, so the upstream assumption
+holds there. Nobody builds bootstrapped runtimes with a foreign
+NDK Clang in-tree except Termux. (3) Termux precedent: the flang
+recipe already builds flang-rt as a standalone runtimes build through
+`termux_step_configure_cmake` with the Termux Clang — the working
+pattern if bootstrapping patches keep failing (fallback: restructure
+compiler-rt/openmp as standalone runtimes steps like flang-rt/conda).
+
 Full build with fix v2 in progress at draft time (outcome appended
 on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
