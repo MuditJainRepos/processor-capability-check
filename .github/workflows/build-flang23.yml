@@ -55,8 +55,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p output
-          gh run download "$LIBLLVM_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "libllvm23-debs-*" --dir output
+          gh run download "$LIBLLVM_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir output
           find output -name '*.deb' | sort
 
       - name: Enable zram
