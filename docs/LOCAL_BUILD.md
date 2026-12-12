@@ -400,15 +400,20 @@ compiler-rt/openmp as standalone runtimes steps like flang-rt/conda).
    API 26+) leaves the calls undeclared. It worked in projects mode
    because the main build has `CMAKE_SYSTEM_NAME=Android`.
    Fix: forward `-DCMAKE_SYSTEM_NAME=Android
-   -DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL` via
-   `RUNTIMES_CMAKE_ARGS` in `libllvm/build.sh` pre_configure.
+   -DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL
+   -DCMAKE_SYSTEM_VERSION=$TERMUX_PKG_API_LEVEL` via
+   `RUNTIMES_CMAKE_ARGS` in `libllvm/build.sh` pre_configure
+   (SYSTEM_VERSION is required: Android-Determine.cmake errors
+   `CMAKE_SYSTEM_VERSION='' is not an integer` when detection from
+   the plain cross clang fails — build run 48947465856 reached
+   runtimes configure at 9231/10710 targets and died there).
    Diag Variant H validated first (bootstrapping configure rc=0,
    omp build rc=0, `kmp_i18n.cpp` compiles); fallback remains the
    standalone-runtimes restructure (diag Variant G passed:
    standalone configure + omp build rc=0 with full Termux-style
    args).
 
-Full build with all three fixes in progress at draft time
+Full build with all fixes in progress at draft time
 (outcome appended on completion). Post-build: `docs/llvm23/test-clang23.sh <run-id>` extracts
 debs to a staging root and tests clang-23 (version, resource dir,
 C/C++/ASAN compiles) before any `dpkg` install; rollback is
