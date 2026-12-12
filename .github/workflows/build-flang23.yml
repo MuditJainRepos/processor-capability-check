@@ -73,29 +73,11 @@ jobs:
           df -h | head -5
 
       - name: Install libllvm 23.1.7 debs into container prefix
-        # Mirror termux_step_get_dependencies exactly: extract each
-        # deb's data.tar to / with --no-overwrite-dir (dpkg-deb -x to /
-        # fails utime on / as builder) and write version stamps to
-        # $TERMUX_TOPDIR/.built-packages.
+        # Script mirrors termux_step_get_dependencies (extract +
+        # stamps); kept in a file to avoid nested-quoting pitfalls.
         run: |
-          ./scripts/run-docker.sh bash -c '
-            set -e
-            BP=/home/builder/.termux-build/.built-packages
-            mkdir -p "$BP"
-            for d in $(find output -name "*.deb" | sort); do
-              member=$(ar t "$d" | grep "^data\.tar\.")
-              case "$member" in
-                *xz)  ar p "$d" "$member" | tar xJ --no-overwrite-dir --transform="s#^.$#data#" -C / ;;
-                *zst) ar p "$d" "$member" | tar -I "zstd --long=30" -x --no-overwrite-dir --transform="s#^.$#data#" -C / ;;
-                *)    ar p "$d" "$member" | tar -x --no-overwrite-dir --transform="s#^.$#data#" -C / ;;
-              esac
-              pkg=$(dpkg-deb -f "$d" Package)
-              ver=$(dpkg-deb -f "$d" Version)
-              echo "$ver" > "$BP/$pkg"
-              echo "installed $pkg $ver"
-            done
-            clang --version | head -2
-          '
+          cp "$GITHUB_WORKSPACE/patch-src/docs/llvm23/install-libllvm-debs.sh" ./install-libllvm-debs.sh
+          ./scripts/run-docker.sh bash ./install-libllvm-debs.sh
 
       - name: Build flang (aarch64)
         run: ./scripts/run-docker.sh -d ./build-package.sh -C -a aarch64 flang
