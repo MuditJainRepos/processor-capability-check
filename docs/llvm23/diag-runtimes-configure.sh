@@ -200,4 +200,32 @@ timeout 900 "$CMAKE_BIN" --build /tmp/llvm23/bins-H --target omp -j 4 > /tmp/llv
 echo "-- variant H omp build rc=$? --"
 grep -E "FAILED:|error:|kmp_i18n" /tmp/llvm23/variant-H-build.log | head -15
 tail -3 /tmp/llvm23/variant-H-build.log
+
+echo "===== VARIANT J (standalone PER_TARGET=ON install layout check) ====="
+# Extracted-deb test of build v6 caught a layout mismatch: LLVM 23 driver
+# expects lib/clang/23/lib/<triple>/libclang_rt.builtins.a (per-target
+# runtime dir) but the build (PER_TARGET default OFF for Android)
+# installed to lib/linux/libclang_rt.builtins-aarch64.a. J configures
+# standalone runtimes with PER_TARGET=ON and greps the generated
+# install destinations (no build needed to validate layout naming).
+rm -rf /tmp/llvm23/bins-J
+timeout 600 "$CMAKE_BIN" -G "$GEN" \
+  -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=24 \
+  -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_CROSSCOMPILING=True \
+  -DCMAKE_C_COMPILER=$TC/bin/clang -DCMAKE_CXX_COMPILER=$TC/bin/clang++ \
+  "-DCMAKE_C_FLAGS=--target=aarch64-linux-android24" \
+  "-DCMAKE_CXX_FLAGS=--target=aarch64-linux-android24" \
+  -DCMAKE_SYSROOT=$TC/sysroot \
+  -DCMAKE_FIND_ROOT_PATH=/data/data/com.termux/files/usr \
+  -DLLVM_BINARY_DIR=$FL \
+  -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON \
+  "-DLLVM_ENABLE_RUNTIMES=compiler-rt" \
+  -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON \
+  -S "$SRC/runtimes" -B /tmp/llvm23/bins-J \
+  > /tmp/llvm23/variant-J.log 2>&1
+echo "-- variant J configure rc=$? --"
+grep -E "compiler ABI info|CMake Error" /tmp/llvm23/variant-J.log | head -6
+echo "-- J install destinations (builtins) --"
+grep -rhoE "lib/clang/[^ \"]*libclang_rt\.builtins[^ \"]*" /tmp/llvm23/bins-J/compiler-rt/cmake_install.cmake 2>/dev/null | head -5
+grep -rhoE "DESTINATION \"[^\"]*clang[^\"]*\"" /tmp/llvm23/bins-J/compiler-rt/cmake_install.cmake 2>/dev/null | head -8
 echo "=== DIAG DONE ==="
