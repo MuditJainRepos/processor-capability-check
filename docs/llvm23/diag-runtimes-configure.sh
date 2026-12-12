@@ -226,6 +226,8 @@ timeout 600 "$CMAKE_BIN" -G "$GEN" \
 echo "-- variant J configure rc=$? --"
 grep -E "compiler ABI info|CMake Error" /tmp/llvm23/variant-J.log | head -6
 echo "-- J install destinations (builtins) --"
-grep -rhoE "lib/clang/[^ \"]*libclang_rt\.builtins[^ \"]*" /tmp/llvm23/bins-J/compiler-rt/cmake_install.cmake 2>/dev/null | head -5
-grep -rhoE "DESTINATION \"[^\"]*clang[^\"]*\"" /tmp/llvm23/bins-J/compiler-rt/cmake_install.cmake 2>/dev/null | head -8
+find /tmp/llvm23/bins-J -name cmake_install.cmake | head -8
+grep -rhoE "[^ \"]*libclang_rt\.builtins[^ \"]*" $(find /tmp/llvm23/bins-J -name cmake_install.cmake) 2>/dev/null | sort -u | head -8
+grep -rhoE "DESTINATION [^ ]*" $(find /tmp/llvm23/bins-J -name cmake_install.cmake | head -20) 2>/dev/null | sort -u | head -15
+grep -E "COMPILER_RT_INSTALL_PATH|LLVM_ENABLE_PER_TARGET" /tmp/llvm23/bins-J/CMakeCache.txt 2>/dev/null | head -8
 echo "=== DIAG DONE ==="
