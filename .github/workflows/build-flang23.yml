@@ -17,6 +17,7 @@ on:
       - buildopt/local-build-speed
     paths:
       - .github/workflows/build-flang23.yml
+      - docs/patches/termux-flang-23.1.7.patch
 
 permissions:
   contents: read
@@ -46,9 +47,12 @@ jobs:
 
       - name: Apply libllvm/flang 23.1.7 recipe patch
         run: |
-          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch" && echo "patch applies cleanly"
+          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch" && echo "libllvm patch applies cleanly"
           git apply "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-23.1.7.patch"
+          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-flang-23.1.7.patch" && echo "flang patch applies cleanly"
+          git apply "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-flang-23.1.7.patch"
           grep -E "^TERMUX_PKG_VERSION" packages/libllvm/build.sh packages/flang/build.sh
+          ls packages/flang/*.patch
 
       - name: Download libllvm 23.1.7 debs from previous run
         env:

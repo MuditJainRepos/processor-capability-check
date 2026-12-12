@@ -455,8 +455,16 @@ llvm-config all 23.1.7; installed-toolchain checks pass with no
 extra flags (OpenMP hello runs on 8 threads, C++23 and ASAN
 hellos run); patched MFAC Mesa still enumerates Vulkan 1.3.368
 with storageBuffer8BitAccess=true against libLLVM 23. Rollback:
-apt reinstall 21.1.8-3 core packages. Flang follow-on build
-remains (version-locked to libllvm 23.1.7).
+apt reinstall 21.1.8-3 core packages. Flang follow-on: first
+attempt failed in flang-rt standalone build —
+`allocator-registry.h` (new in 23) calls `std::aligned_alloc`,
+unavailable in Bionic before API 28 (Termux API is 24;
+`posix_memalign` is available). Fix: Termux flang patch 0006
+using the posix_memalign branch for `__ANDROID_API__ < 28`,
+validated locally with installed Clang 23 (unpatched header
+reproduces the error, patched compiles/links/runs aligned);
+shipped as separate `docs/patches/termux-flang-23.1.7.patch`
+overlay so the libllvm workflow doesn't retrigger.
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
