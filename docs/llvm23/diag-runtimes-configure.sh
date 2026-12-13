@@ -282,4 +282,32 @@ run_flangrt() {
 }
 run_flangrt K
 run_flangrt L -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-unknown-linux-android24 -DLLVM_HOST_TRIPLE=aarch64-unknown-linux-android24
+
+echo "===== VARIANT M (flang-new target handling probes) ====="
+# L fixed module-dir naming but frontend still sees x86_64
+# (REAL(KIND=10) errors). Probe how --target propagates:
+#  M1 direct driver --target; M2 wrapper with $1=-cpp (passthrough, no
+#  --target added); M3 wrapper driver-style ($1=-I, --target added);
+#  M4 frontend -fc1 -triple direct. ELF Machine identifies the target
+#  the frontend actually used (AArch64=183, X86-64=62).
+cd /tmp/flang-bin
+printf '#if __x86_64__\nprogram t\n real(kind=10) :: x\n print *, "x86"\nend program\n#else\nprogram t\n print *, "not-x86"\nend program\n#endif\n' > kindtest.f90
+probe() {
+  local desc="$1"; shift
+  echo "-- M probe: $desc --"
+  "$@" > "/tmp/flang-bin/probe-$desc.log" 2>&1
+  echo "rc=$?"
+  local obj=""
+  for a in "$@"; do case "$a" in *.o) obj="$a";; esac; done
+  if [ -n "$obj" ] && [ -f "$obj" ]; then
+    /tmp/llvm-x64/bin/llvm-readelf -h "$obj" 2>/dev/null | grep -E "Machine|Class" | head -2 || readelf -h "$obj" 2>/dev/null | grep Machine
+  fi
+  head -3 "/tmp/flang-bin/probe-$desc.log"
+}
+probe M1direct /tmp/llvm-x64/bin/flang-new --target=aarch64-linux-android24 -cpp -c kindtest.f90 -o m1.o
+probe M2wrappercpp /tmp/flang-bin/aarch64-linux-android-flang-new -cpp -c kindtest.f90 -o m2.o
+probe M3wrapperI /tmp/flang-bin/aarch64-linux-android-flang-new -I/tmp/flang-bin -cpp -c kindtest.f90 -o m3.o
+probe M4fc1 /tmp/llvm-x64/bin/flang-new -fc1 -triple aarch64-unknown-linux-android24 -cpp -c kindtest.f90 -o m4.o
+echo "-- M macro dump (direct --target) --"
+/tmp/llvm-x64/bin/flang-new --target=aarch64-linux-android24 -cpp -E -dM -x Fortran kindtest.f90 2>/dev/null | grep -E "__x86_64__|__aarch64__" | head -4
 echo "=== DIAG DONE ==="
