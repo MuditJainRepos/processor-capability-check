@@ -464,7 +464,11 @@ using the posix_memalign branch for `__ANDROID_API__ < 28`,
 validated locally with installed Clang 23 (unpatched header
 reproduces the error, patched compiles/links/runs aligned);
 shipped as separate `docs/patches/termux-flang-23.1.7.patch`
-overlay so the libllvm workflow doesn't retrigger. Next layer
+overlay so the libllvm workflow doesn't retrigger. Also found
+at post_make_install: standalone flang-rt in 23 installs
+`libflang_rt.runtime.a` under the per-target resource layout
+(`lib/clang/23/lib/<triple>/`), not the recipe's hard-coded
+`flang-rt/lib/` path — recipe now locates it by name. Next layer
 (diag K/L/M/N): flang-rt Fortran modules compiled as host
 x86_64 — the recipe's flang-new wrapper passed through `-cpp`
 preprocess invocations without `--target` (ELF-machine probes:
