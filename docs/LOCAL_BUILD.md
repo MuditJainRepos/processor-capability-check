@@ -468,7 +468,13 @@ overlay so the libllvm workflow doesn't retrigger. Also found
 at post_make_install: standalone flang-rt in 23 installs
 `libflang_rt.runtime.a` under the per-target resource layout
 (`lib/clang/23/lib/<triple>/`), not the recipe's hard-coded
-`flang-rt/lib/` path — recipe now locates it by name. Next layer
+`flang-rt/lib/` path — recipe now locates it by name. Also:
+module sources moved to `flang-rt/lib/runtime/*.f90` (copy
+path updated) and include `magic-numbers.h` via a repo-relative
+path that only resolves in-tree — post_make_install rewrites it
+to the installed path and postinst generation passes
+`-I$PREFIX/include` (validated in extracted deb: all 13 modules
+generate, Fortran hello with `ieee_arithmetic` runs). Next layer
 (diag K/L/M/N): flang-rt Fortran modules compiled as host
 x86_64 — the recipe's flang-new wrapper passed through `-cpp`
 preprocess invocations without `--target` (ELF-machine probes:
