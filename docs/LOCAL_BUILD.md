@@ -479,7 +479,12 @@ aarch64 module dir): wrapper adds `--target` also for `-cpp`
 (only `-fc1` passes through), and recipe forces
 `LLVM_DEFAULT_TARGET_TRIPLE`/`LLVM_HOST_TRIPLE` to the Android
 target in `__flang_build_runtime` (incremental overlay
-`docs/patches/termux-flang-buildsh-23.patch`).
+`docs/patches/termux-flang-buildsh-23.patch`). Two further
+post_make_install layout updates in the same overlay:
+`libflang_rt.runtime.a` is located by name (per-target resource
+layout in 23), and module sources are copied from
+`flang-rt/lib/runtime/*.f90` (`flang/module/` was removed in the
+flang-rt split).
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians

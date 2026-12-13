@@ -1,5 +1,5 @@
 diff --git a/packages/flang/build.sh b/packages/flang/build.sh
-index 3efa2f7..86f3a43 100644
+index 3efa2f7..d46831a 100644
 --- a/packages/flang/build.sh
 +++ b/packages/flang/build.sh
 @@ -101,11 +101,17 @@ __flang_build_runtime() {
@@ -35,13 +35,15 @@ index 3efa2f7..86f3a43 100644
  
  	# Configure
  	mkdir -p "$TERMUX_PKG_BUILDDIR"
-@@ -159,9 +170,13 @@ termux_step_configure() {
+@@ -159,13 +170,18 @@ termux_step_configure() {
  
  # shellcheck disable=SC2031
  termux_step_post_make_install() {
 -	# Install flang-rt
 -	cp -f "$TERMUX_PKG_BUILDDIR"/flang-rt-build/flang-rt/lib/libflang_rt.runtime.a \
 -		"$TERMUX_PREFIX"/lib/libflang_rt.runtime.a
+-
+-	# Copy module source files
 +	# Install flang-rt. LLVM 23 standalone runtimes install libraries
 +	# into the per-target resource layout
 +	# (lib/clang/<ver>/lib/<triple>/libflang_rt.runtime.a), not the
@@ -49,6 +51,12 @@ index 3efa2f7..86f3a43 100644
 +	local flang_rt_lib
 +	flang_rt_lib=$(find "$TERMUX_PKG_BUILDDIR/flang-rt-build" -name libflang_rt.runtime.a | head -1)
 +	cp -f "$flang_rt_lib" "$TERMUX_PREFIX"/lib/libflang_rt.runtime.a
- 
- 	# Copy module source files
++
++	# Copy module source files (moved from flang/module/ to
++	# flang-rt/lib/runtime/ in LLVM 23's flang-rt split)
  	mkdir -p "$TERMUX_PREFIX/opt/flang"/{include,module}
+-	cp -f "$TERMUX_PKG_SRCDIR/flang/module"/* "$TERMUX_PREFIX/opt/flang/module/"
++	cp -f "$TERMUX_PKG_SRCDIR/flang-rt/lib/runtime"/*.f90 "$TERMUX_PREFIX/opt/flang/module/"
+ 	ln -sf "$TERMUX_PREFIX/include/flang" "$TERMUX_PREFIX/opt/flang/include/"
+ }
+ 
