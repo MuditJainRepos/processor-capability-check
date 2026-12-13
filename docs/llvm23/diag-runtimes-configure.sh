@@ -310,4 +310,25 @@ probe M3wrapperI /tmp/flang-bin/aarch64-linux-android-flang-new -I/tmp/flang-bin
 probe M4fc1 /tmp/llvm-x64/bin/flang-new -fc1 -triple aarch64-unknown-linux-android24 -cpp -c kindtest.f90 -o m4.o
 echo "-- M macro dump (direct --target) --"
 /tmp/llvm-x64/bin/flang-new --target=aarch64-linux-android24 -cpp -E -dM -x Fortran kindtest.f90 2>/dev/null | grep -E "__x86_64__|__aarch64__" | head -4
+
+echo "===== VARIANT N (wrapper v2: --target also for -cpp; build flang-rt-mod) ====="
+# M2 showed wrapper passthrough on $1=-cpp loses the target (X86-64
+# output): CMake's preprocess step invokes the compiler with -cpp
+# first, so x86 sections survive into the .pp file and fail later.
+# Wrapper v2: add --target for every invocation except -fc1 (frontend
+# execs bypass the wrapper via the real binary path anyway).
+cat > /tmp/flang-bin/aarch64-linux-android-flang-new <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == "-fc1" ]]; then
+  exec /tmp/llvm-x64/bin/flang-new "$@"
+else
+  exec /tmp/llvm-x64/bin/flang-new --target=aarch64-linux-android24 -D__ANDROID_API__=24 "$@"
+fi
+EOF
+chmod +x /tmp/flang-bin/aarch64-linux-android-flang-new
+cd /tmp/flang-bin
+/tmp/flang-bin/aarch64-linux-android-flang-new -cpp -c kindtest.f90 -o n1.o 2>&1 | head -3
+echo "-- N1 wrapper-v2 -cpp probe rc=$? --"
+/tmp/llvm-x64/bin/llvm-readelf -h n1.o 2>/dev/null | grep Machine
+run_flangrt N -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-unknown-linux-android24 -DLLVM_HOST_TRIPLE=aarch64-unknown-linux-android24
 echo "=== DIAG DONE ==="
