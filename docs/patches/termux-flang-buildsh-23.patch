@@ -1,0 +1,37 @@
+diff --git a/packages/flang/build.sh b/packages/flang/build.sh
+index 3efa2f7..0796b4a 100644
+--- a/packages/flang/build.sh
++++ b/packages/flang/build.sh
+@@ -101,11 +101,17 @@ __flang_build_runtime() {
+ 	mkdir -p "$TERMUX_PKG_TMPDIR/flang-bin"
+ 	cat <<- EOF > "$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+ 	#!/usr/bin/env bash
+-	if [[ "\$1" != "-cpp" && "\$1" != "-fc1" ]]; then
+-		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" --target="${TERMUX_HOST_PLATFORM}${TERMUX_PKG_API_LEVEL}" -D__ANDROID_API__="$TERMUX_PKG_API_LEVEL" "\$@"
+-	else
++	# Add --target for every invocation except -fc1 (frontend execs go
++	# through the real binary path, bypassing this wrapper, and already
++	# carry -triple). The old logic also passed through -cpp, but CMake's
++	# Fortran preprocess step invokes the compiler with -cpp first, so
++	# it silently compiled as the host (x86_64) target: __x86_64__ sections
++	# survived preprocessing and failed with REAL(KIND=10) errors.
++	if [[ "\$1" == "-fc1" ]]; then
+ 		# Target is already an argument.
+ 		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" "\$@"
++	else
++		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" --target="${TERMUX_HOST_PLATFORM}${TERMUX_PKG_API_LEVEL}" -D__ANDROID_API__="$TERMUX_PKG_API_LEVEL" "\$@"
+ 	fi
+ 	EOF
+ 	chmod u+x "$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+@@ -117,6 +123,11 @@ __flang_build_runtime() {
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=flang-rt"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCMAKE_Fortran_COMPILER=$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCMAKE_Fortran_COMPILER_WORKS=yes"
++	# Force runtimes target-triple detection to the Android target:
++	# without it LLVM_DEFAULT_TARGET_TRIPLE falls back to the host
++	# (x86_64-pc-linux-gnu), misplacing Fortran module outputs.
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_DEFAULT_TARGET_TRIPLE=${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_HOST_TRIPLE=${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
+ 
+ 	# Configure
+ 	mkdir -p "$TERMUX_PKG_BUILDDIR"

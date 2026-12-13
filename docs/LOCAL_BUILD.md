@@ -464,7 +464,18 @@ using the posix_memalign branch for `__ANDROID_API__ < 28`,
 validated locally with installed Clang 23 (unpatched header
 reproduces the error, patched compiles/links/runs aligned);
 shipped as separate `docs/patches/termux-flang-23.1.7.patch`
-overlay so the libllvm workflow doesn't retrigger.
+overlay so the libllvm workflow doesn't retrigger. Next layer
+(diag K/L/M/N): flang-rt Fortran modules compiled as host
+x86_64 — the recipe's flang-new wrapper passed through `-cpp`
+preprocess invocations without `--target` (ELF-machine probes:
+passthrough→x86_64, with-target→AArch64), and the standalone
+runtimes configure defaulted its target triple to the host.
+Fixes validated by diag N (flang-rt-mod builds rc=0, correct
+aarch64 module dir): wrapper adds `--target` also for `-cpp`
+(only `-fc1` passes through), and recipe forces
+`LLVM_DEFAULT_TARGET_TRIPLE`/`LLVM_HOST_TRIPLE` to the Android
+target in `__flang_build_runtime` (incremental overlay
+`docs/patches/termux-flang-buildsh-23.patch`).
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
