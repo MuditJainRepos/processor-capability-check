@@ -93,7 +93,10 @@ jobs:
         if: always()
         run: |
           mkdir -p artifacts
-          find output -name '*.deb' -type f -exec cp {} artifacts/ \; 2>/dev/null || true
+          # Only the flang deb (+ its complex-math runtime dep): collecting
+          # every dep built in output/ also grabs epoch-version debs whose
+          # ':' filenames upload-artifact rejects, failing the upload.
+          find output \( -name 'flang_*.deb' -o -name 'libandroid-complex-math*.deb' \) -type f -exec cp {} artifacts/ \; 2>/dev/null || true
           ls -lh artifacts/ | head -20
           du -sh artifacts
 
