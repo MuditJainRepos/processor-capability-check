@@ -230,4 +230,56 @@ find /tmp/llvm23/bins-J -name cmake_install.cmake | head -8
 grep -rhoE "[^ \"]*libclang_rt\.builtins[^ \"]*" $(find /tmp/llvm23/bins-J -name cmake_install.cmake) 2>/dev/null | sort -u | head -8
 grep -rhoE "DESTINATION [^ ]*" $(find /tmp/llvm23/bins-J -name cmake_install.cmake | head -20) 2>/dev/null | sort -u | head -15
 grep -E "COMPILER_RT_INSTALL_PATH|LLVM_ENABLE_PER_TARGET" /tmp/llvm23/bins-J/CMakeCache.txt 2>/dev/null | head -8
+
+echo "===== VARIANT K/L (flang-rt standalone mod build, triple forcing) ====="
+# Reproduce flang run 49030366831 failure: flang-rt-mod Fortran modules
+# compile as x86_64 (REAL(KIND=10) errors, x86_64-pc-linux-gnu mod dir)
+# despite Termux wrapper adding --target=aarch64-linux-android24.
+# K = recipe as-is; L = K + LLVM_DEFAULT/HOST triple forced aarch64.
+mkdir -p /tmp/llvm-x64
+if [ ! -x /tmp/llvm-x64/bin/flang-new ]; then
+  curl -sL -o /tmp/llvm-x64.tar.xz https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz
+  echo "18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78  /tmp/llvm-x64.tar.xz" | sha256sum -c - || exit 1
+  tar -xJf /tmp/llvm-x64.tar.xz -C /tmp/llvm-x64 --strip-components=1
+fi
+mkdir -p /tmp/flang-bin
+cat > /tmp/flang-bin/aarch64-linux-android-flang-new <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" != "-cpp" && "$1" != "-fc1" ]]; then
+  /tmp/llvm-x64/bin/flang-new --target=aarch64-linux-android24 -D__ANDROID_API__=24 "$@"
+else
+  /tmp/llvm-x64/bin/flang-new "$@"
+fi
+EOF
+chmod +x /tmp/flang-bin/aarch64-linux-android-flang-new
+# quick wrapper sanity: kind10 guard test
+printf '#if __x86_64__\nprogram t\n real(kind=10) :: x\n print *, "x86_64"\nend program\n#else\nprogram t\n print *, "not-x86_64"\nend program\n#endif\n' > /tmp/flang-bin/kindtest.f90
+/tmp/flang-bin/aarch64-linux-android-flang-new --target=aarch64-linux-android24 -cpp -c /tmp/flang-bin/kindtest.f90 -o /tmp/flang-bin/kindtest.o 2>&1 | head -4
+echo "-- kindtest wrapper rc=$? (above shows whether __x86_64__ leaks) --"
+run_flangrt() {
+  local name="$1"; shift
+  rm -rf "/tmp/llvm23/bins-$name"
+  timeout 600 "$CMAKE_BIN" -G "$GEN" \
+    -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=24 \
+    -DCMAKE_SYSTEM_PROCESSOR=aarch64 -DCMAKE_CROSSCOMPILING=True \
+    -DCMAKE_C_COMPILER=$TC/bin/clang -DCMAKE_CXX_COMPILER=$TC/bin/clang++ \
+    "-DCMAKE_C_FLAGS=--target=aarch64-linux-android24" \
+    "-DCMAKE_CXX_FLAGS=--target=aarch64-linux-android24" \
+    -DCMAKE_SYSROOT=$TC/sysroot \
+    -DCMAKE_FIND_ROOT_PATH=/data/data/com.termux/files/usr \
+    -DCLANG_VERSION_MAJOR=23 -DLLVM_ENABLE_RUNTIMES=flang-rt \
+    -DCMAKE_Fortran_COMPILER=/tmp/flang-bin/aarch64-linux-android-flang-new \
+    -DCMAKE_Fortran_COMPILER_WORKS=yes \
+    "$@" \
+    -S "$SRC/runtimes" -B "/tmp/llvm23/bins-$name" \
+    > "/tmp/llvm23/variant-$name.log" 2>&1
+  echo "-- variant $name configure rc=$? --"
+  grep -E "host triple|default target triple|Fortran compiler.*failed|ABI info -" "/tmp/llvm23/variant-$name.log" | head -8
+  timeout 900 "$CMAKE_BIN" --build "/tmp/llvm23/bins-$name" --target flang-rt-mod -j 4 > "/tmp/llvm23/variant-$name-build.log" 2>&1
+  echo "-- variant $name flang-rt-mod build rc=$? --"
+  grep -E "FAILED:|error:" "/tmp/llvm23/variant-$name-build.log" | head -8
+  find "/tmp/llvm23/bins-$name" -name "ieee_arithmetic.mod" 2>/dev/null | head -3
+}
+run_flangrt K
+run_flangrt L -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-unknown-linux-android24 -DLLVM_HOST_TRIPLE=aarch64-unknown-linux-android24
 echo "=== DIAG DONE ==="
