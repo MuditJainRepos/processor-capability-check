@@ -1,0 +1,97 @@
+name: Build flang 22.1.8 (aarch64 test deb)
+
+# Builds Termux flang at LLVM 22.1.8 for aarch64. Depends on
+# libllvm/clang/lld/mlir 22.1.8 (version-locked): installs the libllvm
+# debs built by run 49194865511 (build-libllvm22.yml) into the
+# container prefix first. Recipe: docs/patches/termux-libllvm-22.1.8.patch
+# (= termux#29045 + PER_TARGET fix). No 23-specific flang patches:
+# 22 still has flang/module/ and no aligned_alloc allocator branch.
+# Test builds only: not an upstream PR.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - buildopt/local-build-speed
+    paths:
+      - .github/workflows/build-flang22.yml
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-flang22
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      LIBLLVM_RUN_ID: "49194865511"
+    steps:
+      - name: Checkout termux-packages repo (root)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: termux/termux-packages
+          fetch-depth: 1
+
+      - name: Checkout this repo (recipe patch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: patch-src
+
+      - name: Apply libllvm/flang 22.1.8 recipe patch
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-22.1.8.patch" && echo "patch applies cleanly"
+          git apply "$GITHUB_WORKSPACE/patch-src/docs/patches/termux-libllvm-22.1.8.patch"
+          grep -E "^TERMUX_PKG_VERSION" packages/libllvm/build.sh packages/flang/build.sh
+          grep PER_TARGET packages/libllvm/build.sh
+
+      - name: Download libllvm 22.1.8 debs from previous run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p output
+          gh run download "$LIBLLVM_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir output
+          find output -name '*.deb' | sort
+
+      - name: Enable zram
+        uses: ./.github/actions/zram
+        with:
+          algorithm: zstd
+          size: 16G
+          priority: 100
+          device_name: /dev/zram0
+
+      - name: Load docker image and free disk space
+        run: |
+          ./scripts/run-docker.sh true || true
+          ./scripts/free-space.sh || true
+          df -h | head -5
+
+      - name: Install libllvm 22.1.8 debs into container prefix
+        run: |
+          cp "$GITHUB_WORKSPACE/patch-src/docs/llvm23/install-libllvm-debs.sh" ./install-libllvm-debs.sh
+          ./scripts/run-docker.sh bash ./install-libllvm-debs.sh
+
+      - name: Build flang (aarch64)
+        run: ./scripts/run-docker.sh -d ./build-package.sh -C -a aarch64 flang
+
+      - name: Collect debs
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find output \( -name 'flang_*.deb' -o -name 'libandroid-complex-math*.deb' \) -type f -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -lh artifacts/ | head -20
+          du -sh artifacts
+
+      - name: Upload debs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flang22-debs-${{ github.sha }}
+          path: artifacts
+          include-hidden-files: true
+          compression-level: 0

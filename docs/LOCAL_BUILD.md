@@ -539,7 +539,13 @@ in projects mode. Flang 22 needs none of the 23 flang fixes
 (module dir still `flang/module`, no `aligned_alloc` branch).
 Recipe: `docs/patches/termux-libllvm-22.1.8.patch`, workflow
 `build-libllvm22.yml`; extracted link test is the arbiter for
-the per-target layout.
+the per-target layout. Outcome: build succeeded (10:20 IST
+14 Dec, 10 debs/212MB) and extracted tests pass (C/C++/ASAN
+link+run, per-target builtins found) — PER_TARGET fix validated
+for 22 as well. Flang 22 side-build (`build-flang22.yml`,
+preinstalls the 22 libllvm debs) launched without any 23-specific
+flang patches (module layout/allocator unchanged in 22);
+extracted postinst-generation + hello test is its arbiter.
 
 Upstream threads checked 2026-12-12 (read-only): Mesa #17241 got a
 reply from pixelcluster — using unadvertised functionality is app-side
