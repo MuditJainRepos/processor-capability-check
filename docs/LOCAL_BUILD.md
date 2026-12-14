@@ -546,6 +546,13 @@ for 22 as well. Flang 22 side-build (`build-flang22.yml`,
 preinstalls the 22 libllvm debs) launched without any 23-specific
 flang patches (module layout/allocator unchanged in 22);
 extracted postinst-generation + hello test is its arbiter.
+Outcome: flang 22 build succeeded (16:30 IST 14 Dec) and
+extracted test passes — all 13 postinst modules generate with
+the stock 22 recipe (symlinked opt/flang/include resolves the
+relative magic-numbers include), Fortran hello with
+`ieee_arithmetic` compiles/links/runs. No 23-specific flang
+patches were needed, as predicted. Not installed over the
+working 23.1.7 (would be a downgrade) pending explicit decision.
 
 Upstream threads checked 2026-12-12 (read-only): Mesa #17241 got a
 reply from pixelcluster — using unadvertised functionality is app-side
