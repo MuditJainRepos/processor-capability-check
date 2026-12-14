@@ -18,7 +18,9 @@ on:
       - buildopt/local-build-speed
     paths:
       - .github/workflows/build-libllvm23.yml
-      - docs/patches/termux-libllvm-23.1.7.patch
+      # NOTE: recipe overlay changes intentionally do not auto-launch
+      # the 2h libllvm build; dispatch manually via workflow_dispatch.
+      # (Diag workflow still validates overlay changes in ~15 min.)
 
 permissions:
   contents: read

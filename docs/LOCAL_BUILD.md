@@ -463,8 +463,10 @@ unavailable in Bionic before API 28 (Termux API is 24;
 using the posix_memalign branch for `__ANDROID_API__ < 28`,
 validated locally with installed Clang 23 (unpatched header
 reproduces the error, patched compiles/links/runs aligned);
-shipped as separate `docs/patches/termux-flang-23.1.7.patch`
-overlay so the libllvm workflow doesn't retrigger. Also found
+shipped in the full `docs/patches/termux-libllvm-23.1.7.patch`
+overlay (single overlay for both workflows; the libllvm
+workflow is manual-dispatch-only so flang-only changes don't
+retrigger its 2h build). Also found
 at post_make_install: standalone flang-rt in 23 installs
 `libflang_rt.runtime.a` under the per-target resource layout
 (`lib/clang/23/lib/<triple>/`), not the recipe's hard-coded
@@ -484,9 +486,9 @@ Fixes validated by diag N (flang-rt-mod builds rc=0, correct
 aarch64 module dir): wrapper adds `--target` also for `-cpp`
 (only `-fc1` passes through), and recipe forces
 `LLVM_DEFAULT_TARGET_TRIPLE`/`LLVM_HOST_TRIPLE` to the Android
-target in `__flang_build_runtime` (incremental overlay
-`docs/patches/termux-flang-buildsh-23.patch`). Two further
-post_make_install layout updates in the same overlay:
+target in `__flang_build_runtime` (in the full overlay).
+Two further post_make_install layout updates (local
+refinements, not yet pushed to PR #34225):
 `libflang_rt.runtime.a` is located by name (per-target resource
 layout in 23), and module sources are copied from
 `flang-rt/lib/runtime/*.f90` (`flang/module/` was removed in the

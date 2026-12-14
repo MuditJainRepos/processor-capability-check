@@ -334,9 +334,8 @@ build-mfac-patched.yml on this branch).
 ## 15. Update 2026-12-13/14: LLVM 23.1.7 + Flang installed; 22.1.8 validated
 
 Full detail in `docs/LOCAL_BUILD.md` (LLVM 23 section).
-Artifacts: `docs/patches/termux-libllvm-23.1.7.patch`,
-`docs/patches/termux-flang-23.1.7.patch`,
-`docs/patches/termux-flang-buildsh-23.patch`,
+Artifacts: `docs/patches/termux-libllvm-23.1.7.patch`
+(single full overlay for both 23 workflows),
 `docs/patches/termux-libllvm-22.1.8.patch`, workflows
 `build-libllvm23.yml`, `build-flang23.yml`, `build-libllvm22.yml`,
 `build-flang22.yml`, diag harness `docs/llvm23/diag-runtimes-configure.sh`

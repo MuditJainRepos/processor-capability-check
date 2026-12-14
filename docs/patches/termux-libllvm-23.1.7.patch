@@ -1,5 +1,81 @@
+diff --git a/packages/flang/0006-use-posix_memalign-on-android-below-api-28.patch b/packages/flang/0006-use-posix_memalign-on-android-below-api-28.patch
+new file mode 100644
+index 0000000..5ed959c
+--- /dev/null
++++ b/packages/flang/0006-use-posix_memalign-on-android-below-api-28.patch
+@@ -0,0 +1,16 @@
++diff --git a/flang-rt/include/flang-rt/runtime/allocator-registry.h b/flang-rt/include/flang-rt/runtime/allocator-registry.h
++--- a/flang-rt/include/flang-rt/runtime/allocator-registry.h
+++++ b/flang-rt/include/flang-rt/runtime/allocator-registry.h
++@@ -34,9 +34,11 @@ static RT_API_ATTRS void *MallocWrapper(std::size_t size,
++   // std::malloc only guarantees alignof(std::max_align_t). When a larger
++   // alignment is requested, an aligned allocation routine must be used.
++   if (alignment > alignof(std::max_align_t)) {
++-#if defined(__APPLE__)
+++#if defined(__APPLE__) || (defined(__ANDROID__) && __ANDROID_API__ < 28)
++     // std::aligned_alloc is only available on macOS 10.15 and newer, but
++     // flang-rt is built with an older deployment target. posix_memalign is
++     // available on all supported macOS versions.
+++    // Bionic: aligned_alloc is only available from API 28, while
+++    // posix_memalign is available at Termux's minimum API level (24).
++     void *ptr{nullptr};
++     if (posix_memalign(&ptr, alignment, size) != 0) {
+diff --git a/packages/flang/0007-use-installed-magic-numbers-include-path.patch b/packages/flang/0007-use-installed-magic-numbers-include-path.patch
+new file mode 100644
+index 0000000..9f11e70
+--- /dev/null
++++ b/packages/flang/0007-use-installed-magic-numbers-include-path.patch
+@@ -0,0 +1,48 @@
++diff --git a/flang-rt/lib/runtime/__fortran_builtins.f90 b/flang-rt/lib/runtime/__fortran_builtins.f90
++--- a/flang-rt/lib/runtime/__fortran_builtins.f90
+++++ b/flang-rt/lib/runtime/__fortran_builtins.f90
++@@ -6,7 +6,7 @@
++ !
++ !===------------------------------------------------------------------------===!
++ 
++-#include '../../../flang/include/flang/Runtime/magic-numbers.h'
+++#include "flang/Runtime/magic-numbers.h"
++ 
++ ! These naming shenanigans prevent names from Fortran intrinsic modules
++ ! from being usable on INTRINSIC statements, and force the program
++diff --git a/flang-rt/lib/runtime/__fortran_ieee_exceptions.f90 b/flang-rt/lib/runtime/__fortran_ieee_exceptions.f90
++--- a/flang-rt/lib/runtime/__fortran_ieee_exceptions.f90
+++++ b/flang-rt/lib/runtime/__fortran_ieee_exceptions.f90
++@@ -11,7 +11,7 @@
++ ! here under another name so that IEEE_ARITHMETIC can USE it and export its
++ ! declarations without clashing with a non-intrinsic module in a program.
++ 
++-#include '../../../flang/include/flang/Runtime/magic-numbers.h'
+++#include "flang/Runtime/magic-numbers.h"
++ 
++ module __fortran_ieee_exceptions
++   use __fortran_builtins, only: &
++diff --git a/flang-rt/lib/runtime/ieee_arithmetic.f90 b/flang-rt/lib/runtime/ieee_arithmetic.f90
++--- a/flang-rt/lib/runtime/ieee_arithmetic.f90
+++++ b/flang-rt/lib/runtime/ieee_arithmetic.f90
++@@ -8,7 +8,7 @@
++ 
++ ! Fortran 2018 Clause 17
++ 
++-#include '../../../flang/include/flang/Runtime/magic-numbers.h'
+++#include "flang/Runtime/magic-numbers.h"
++ 
++ module ieee_arithmetic
++   ! F18 Clause 17.1p1:
++diff --git a/flang-rt/lib/runtime/iso_fortran_env.f90 b/flang-rt/lib/runtime/iso_fortran_env.f90
++--- a/flang-rt/lib/runtime/iso_fortran_env.f90
+++++ b/flang-rt/lib/runtime/iso_fortran_env.f90
++@@ -8,7 +8,7 @@
++ 
++ ! See Fortran 2023, subclause 16.10.2
++ 
++-#include '../../../flang/include/flang/Runtime/magic-numbers.h'
+++#include "flang/Runtime/magic-numbers.h"
++ 
++ module iso_fortran_env
++ 
 diff --git a/packages/flang/build.sh b/packages/flang/build.sh
-index cb847e0..3efa2f7 100644
+index cb847e0..3db5f81 100644
 --- a/packages/flang/build.sh
 +++ b/packages/flang/build.sh
 @@ -3,15 +3,14 @@ TERMUX_PKG_DESCRIPTION="LLVM's Fortran frontend"
@@ -21,8 +97,91 @@ index cb847e0..3efa2f7 100644
  )
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_HOSTBUILD=true
+@@ -102,11 +101,17 @@ __flang_build_runtime() {
+ 	mkdir -p "$TERMUX_PKG_TMPDIR/flang-bin"
+ 	cat <<- EOF > "$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+ 	#!/usr/bin/env bash
+-	if [[ "\$1" != "-cpp" && "\$1" != "-fc1" ]]; then
+-		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" --target="${TERMUX_HOST_PLATFORM}${TERMUX_PKG_API_LEVEL}" -D__ANDROID_API__="$TERMUX_PKG_API_LEVEL" "\$@"
+-	else
++	# Add --target for every invocation except -fc1 (frontend execs go
++	# through the real binary path, bypassing this wrapper, and already
++	# carry -triple). The old logic also passed through -cpp, but CMake's
++	# Fortran preprocess step invokes the compiler with -cpp first, so
++	# it silently compiled as the host (x86_64) target: __x86_64__ sections
++	# survived preprocessing and failed with REAL(KIND=10) errors.
++	if [[ "\$1" == "-fc1" ]]; then
+ 		# Target is already an argument.
+ 		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" "\$@"
++	else
++		"$TERMUX_PKG_SRCDIR/LLVM-$TERMUX_PKG_VERSION-Linux-X64/bin/flang-new" --target="${TERMUX_HOST_PLATFORM}${TERMUX_PKG_API_LEVEL}" -D__ANDROID_API__="$TERMUX_PKG_API_LEVEL" "\$@"
+ 	fi
+ 	EOF
+ 	chmod u+x "$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+@@ -118,6 +123,11 @@ __flang_build_runtime() {
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_ENABLE_RUNTIMES=flang-rt"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCMAKE_Fortran_COMPILER=$TERMUX_PKG_TMPDIR/flang-bin/${TERMUX_HOST_PLATFORM}-flang-new"
+ 	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCMAKE_Fortran_COMPILER_WORKS=yes"
++	# Force runtimes target-triple detection to the Android target:
++	# without it LLVM_DEFAULT_TARGET_TRIPLE falls back to the host
++	# (x86_64-pc-linux-gnu), misplacing Fortran module outputs.
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_DEFAULT_TARGET_TRIPLE=${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
++	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DLLVM_HOST_TRIPLE=${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
+ 
+ 	# Configure
+ 	mkdir -p "$TERMUX_PKG_BUILDDIR"
+@@ -160,13 +170,23 @@ termux_step_configure() {
+ 
+ # shellcheck disable=SC2031
+ termux_step_post_make_install() {
+-	# Install flang-rt
+-	cp -f "$TERMUX_PKG_BUILDDIR"/flang-rt-build/flang-rt/lib/libflang_rt.runtime.a \
+-		"$TERMUX_PREFIX"/lib/libflang_rt.runtime.a
++	# Install flang-rt. LLVM 23 standalone runtimes install libraries
++	# into the per-target resource layout
++	# (lib/clang/<ver>/lib/<triple>/libflang_rt.runtime.a), not the
++	# old <builddir>/flang-rt/lib/ path; locate by explicit per-target
++	# path first, then by name as fallback.
++	local flang_rt_lib="$TERMUX_PKG_BUILDDIR/flang-rt-build/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/${CCTERMUX_HOST_PLATFORM/-/-unknown-}/libflang_rt.runtime.a"
++	if [ ! -f "$flang_rt_lib" ]; then
++		flang_rt_lib=$(find "$TERMUX_PKG_BUILDDIR/flang-rt-build" -name libflang_rt.runtime.a | head -1)
++	fi
++	cp -f "$flang_rt_lib" "$TERMUX_PREFIX"/lib/libflang_rt.runtime.a
+ 
+-	# Copy module source files
++	# Copy module source files (moved from flang/module/ to
++	# flang-rt/lib/runtime/ in LLVM 23's flang-rt split; their
++	# magic-numbers.h include is rewritten at build time by
++	# 0007 patch to the installed include path)
+ 	mkdir -p "$TERMUX_PREFIX/opt/flang"/{include,module}
+-	cp -f "$TERMUX_PKG_SRCDIR/flang/module"/* "$TERMUX_PREFIX/opt/flang/module/"
++	cp -f "$TERMUX_PKG_SRCDIR/flang-rt/lib/runtime"/*.f90 "$TERMUX_PREFIX/opt/flang/module/"
+ 	ln -sf "$TERMUX_PREFIX/include/flang" "$TERMUX_PREFIX/opt/flang/include/"
+ }
+ 
+diff --git a/packages/flang/postinst.sh.in b/packages/flang/postinst.sh.in
+index 23dff66..d2cea09 100644
+--- a/packages/flang/postinst.sh.in
++++ b/packages/flang/postinst.sh.in
+@@ -21,14 +21,14 @@ generate_module_files() {
+     for file in ${_modules[@]}; do
+         echo "Generating ${file}.mod..."
+         cd "$TERMUX_PREFIX"/include/flang
+-        flang-new -cpp -fsyntax-only -module-dir "$TERMUX_PREFIX"/include/flang "$TERMUX_PREFIX"/opt/flang/module/"$file".f90
++        flang-new -cpp -fsyntax-only -I"$TERMUX_PREFIX"/include -module-dir "$TERMUX_PREFIX"/include/flang "$TERMUX_PREFIX"/opt/flang/module/"$file".f90
+         cp "$file".mod "$file".f18.mod
+     done
+ 
+     for file in "__ppc_intrinsics" "mma"; do
+         echo "Generating ${file}.mod..."
+         cd "$TERMUX_PREFIX"/include/flang
+-        flang-new -cpp -fsyntax-only --target=ppc64le -module-dir "$TERMUX_PREFIX"/include/flang "$TERMUX_PREFIX"/opt/flang/module/"$file".f90
++        flang-new -cpp -fsyntax-only -I"$TERMUX_PREFIX"/include --target=ppc64le -module-dir "$TERMUX_PREFIX"/include/flang "$TERMUX_PREFIX"/opt/flang/module/"$file".f90
+         cp "$file".mod "$file".f18.mod
+     done
+ }
 diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
-index c9f0672..aecebe1 100644
+index c9f0672..60ddf7b 100644
 --- a/packages/libllvm/build.sh
 +++ b/packages/libllvm/build.sh
 @@ -4,9 +4,8 @@ TERMUX_PKG_LICENSE="Apache-2.0, NCSA"
@@ -37,7 +196,18 @@ index c9f0672..aecebe1 100644
  TERMUX_PKG_AUTO_UPDATE=false
  TERMUX_PKG_SRCURL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
  TERMUX_PKG_HOSTBUILD=true
-@@ -36,6 +35,7 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+@@ -25,6 +24,10 @@ TERMUX_PKG_REPLACES="gcc, libclang, libclang-dev, libllvm-dev"
+ TERMUX_PKG_GROUPS="base-devel"
+ 
+ # See https://llvm.org/docs/CMake.html:
++# LLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON: the LLVM 22+ driver resolves
++# compiler-rt under lib/clang/<ver>/lib/<triple>/, but the build default
++# is OFF for Android (installing to lib/linux/*-aarch64.a) — the
++# installed clang would then fail to link (builtins not found).
+ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+ -DANDROID_PLATFORM_LEVEL=$TERMUX_PKG_API_LEVEL
+ -DLLVM_ENABLE_PIC=ON
+@@ -36,6 +39,7 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
  -DCLANG_TOOL_C_INDEX_TEST_BUILD=OFF
  -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON
  -DLLVM_LINK_LLVM_DYLIB=ON
@@ -45,7 +215,7 @@ index c9f0672..aecebe1 100644
  -DLLDB_ENABLE_PYTHON=ON
  -DLLDB_PYTHON_RELATIVE_PATH=lib/python${TERMUX_PYTHON_VERSION}/site-packages
  -DLLDB_PYTHON_EXE_RELATIVE_PATH=bin/python${TERMUX_PYTHON_VERSION}
-@@ -111,8 +111,24 @@ termux_step_pre_configure() {
+@@ -111,8 +115,24 @@ termux_step_pre_configure() {
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DDEFAULT_SYSROOT=$default_sysroot"
  	TERMUX_PKG_EXTRA_CONFIGURE_ARGS+=" -DCLANG_PREFIX_SUBDIR=$TERMUX__PREFIX_SUBDIR"
  
@@ -90,7 +260,7 @@ index 4e705d0..7165a3e 100644
     Visibility<[ClangOption, FlangOption]>,
     HelpText<"Add -rpath with architecture-specific resource directory to the linker flags. "
 diff --git a/packages/libllvm/libcompiler-rt.subpackage.sh b/packages/libllvm/libcompiler-rt.subpackage.sh
-index 2c3f4cc..c38348d 100644
+index 2c3f4cc..e7cd256 100644
 --- a/packages/libllvm/libcompiler-rt.subpackage.sh
 +++ b/packages/libllvm/libcompiler-rt.subpackage.sh
 @@ -7,7 +7,7 @@ include/sanitizer/
@@ -98,16 +268,19 @@ index 2c3f4cc..c38348d 100644
  lib/clang/*/bin/asan_device_setup
  lib/clang/*/bin/hwasan_symbolize
 -lib/clang/*/lib/linux/
-+lib/clang/*/lib/*/
++lib/clang/*/lib/*-unknown-linux-*/
  lib/clang/*/share/asan_ignorelist.txt
  lib/clang/*/share/cfi_ignorelist.txt
  lib/clang/*/share/hwasan_ignorelist.txt
-@@ -21,7 +21,7 @@ TERMUX_SUBPKG_CONFLICTS="libllvm (<< 21.1.3), ndk-multilib (<< 23b-6)"
+@@ -21,7 +21,10 @@ TERMUX_SUBPKG_CONFLICTS="libllvm (<< 21.1.3), ndk-multilib (<< 23b-6)"
  
  termux_step_create_subpkg_debscripts() {
  	local RT_OPT_DIR="$TERMUX_PREFIX/opt/ndk-multilib/cross-compiler-rt"
 -	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/linux"
-+	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
++	local RT_TRIPLE="${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
++	# compiler-rt normalizes armv7a targets to armv7a-unknown-linux-androideabi<api>
++	test "$TERMUX_ARCH" == "arm" && RT_TRIPLE="armv7a-unknown-linux-androideabi${TERMUX_PKG_API_LEVEL}"
++	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/${RT_TRIPLE}"
  
  	cat <<- EOF > ./triggers
  	interest-noawait $RT_OPT_DIR
@@ -169,50 +342,54 @@ index b4f31b5..376409a 100644
 +     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
 diff --git a/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch b/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch
 new file mode 100644
-index 0000000..0f2deee
+index 0000000..1e2c33c
 --- /dev/null
 +++ b/packages/libllvm/llvm-cmake-modules-LLVMExternalProjectUtils.cmake.patch
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,21 @@
 +diff --git a/llvm/cmake/modules/LLVMExternalProjectUtils.cmake b/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
 +--- a/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
 ++++ b/llvm/cmake/modules/LLVMExternalProjectUtils.cmake
-+@@ -348,7 +348,11 @@ function(llvm_ExternalProject_Add name source_dir)
++@@ -348,7 +348,16 @@
 +       endif()
 +       set(flag_types ASM C CXX MODULE_LINKER SHARED_LINKER EXE_LINKER)
 +       foreach(type ${flag_types})
 +-        set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=-resource-dir=${resource_dir})
-++        # Termux cross-builds the runtimes with the NDK clang, not the
-++        # just-built clang, so do not inject the just-built clang's
-++        # -resource-dir here: it breaks the cross compiler's builtin
-++        # header lookup (runtimes compiler ABI detection fails).
-++        set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=)
+++        # Only inject the just-built resource dir when the compiler
+++        # actually is the just-built Clang (path under the main build
+++        # dir). Foreign cross compilers (e.g. NDK Clang in Termux)
+++        # must use their own resource headers: pointing them at the
+++        # just-built resource dir breaks builtin header lookup.
+++        if(CMAKE_CXX_COMPILER MATCHES "^${CMAKE_BINARY_DIR}/")
+++          set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=-resource-dir=${resource_dir})
+++        else()
+++          set(${type}_flag -DCMAKE_${type}_FLAGS_INIT=)
+++        endif()
 +       endforeach()
 +       string(REPLACE ";" "|" flag_string "${flag_types}")
 +       foreach(arg ${ARG_CMAKE_ARGS})
 diff --git a/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
 new file mode 100644
-index 0000000..7f0f904
+index 0000000..8c5c03e
 --- /dev/null
 +++ b/packages/libllvm/openmp-runtime-src-CMakeLists.txt.patch
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,20 @@
 +diff --git a/openmp/runtime/src/CMakeLists.txt b/openmp/runtime/src/CMakeLists.txt
 +--- a/openmp/runtime/src/CMakeLists.txt
 ++++ b/openmp/runtime/src/CMakeLists.txt
-+@@ -13,9 +13,12 @@
++@@ -12,7 +12,15 @@
++ 
 + # The generated headers will be placed in clang's resource if using it to
 + # compile openmp in a runtimes-bootstrapping build.
 +-if(LLVM_TREE_AVAILABLE AND LLVM_RUNTIMES_BUILD)
-+-  set(LIBOMP_HEADERS_INTDIR ${LLVM_BINARY_DIR}/${LIBOMP_HEADERS_INSTALL_PATH})
-+-else()
-+-  set(LIBOMP_HEADERS_INTDIR ${CMAKE_CURRENT_BINARY_DIR})
-+-endif()
 ++# Termux cross-builds with the NDK clang, not the just-built clang:
 ++# generating into the just-built resource dir either forces a
 ++# -resource-dir injection that breaks the cross compiler's builtin
 ++# headers, or finds the stale previous-version omp.h from the cross
-++# compiler's own resource dir. Generate into this binary dir instead
-++# (already first on the include path; install rules still copy the
-++# headers to the resource destination).
-++set(LIBOMP_HEADERS_INTDIR ${CMAKE_CURRENT_BINARY_DIR})
-+ 
-+ # Configure omp.h, kmp_config.h and omp-tools.h if necessary
+++# compiler's own resource dir. Use the resource dir only when the
+++# compiler actually is the just-built Clang; otherwise generate into
+++# this binary dir (already first on the include path; install rules
+++# still copy the headers to the resource destination).
+++if(LLVM_TREE_AVAILABLE AND LLVM_RUNTIMES_BUILD AND CMAKE_CXX_COMPILER MATCHES "^${LLVM_BINARY_DIR}/")
++   set(LIBOMP_HEADERS_INTDIR ${LLVM_BINARY_DIR}/${LIBOMP_HEADERS_INSTALL_PATH})
++ else()
++   set(LIBOMP_HEADERS_INTDIR ${CMAKE_CURRENT_BINARY_DIR})
