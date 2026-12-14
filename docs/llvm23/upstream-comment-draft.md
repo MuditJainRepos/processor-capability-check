@@ -51,10 +51,22 @@ standalone build, `posix_memalign` on Android API < 28
 module sources copied from their new `flang-rt/lib/runtime/`
 location.
 
+Also tested 21.1.8 → 22.1.8 (based on #29045 plus fix 4):
+aarch64 libllvm+flang 22.1.8 build cleanly and pass extracted
+link/postinst tests. Note fix 4 applies to 22 as well — 22.1.8's
+driver already uses the per-target runtime-path logic (verified
+in its ToolChain.cpp, identical to 23), so #29045 as-is would
+produce a clang that cannot link (CI does not exercise linking
+with the built compiler). Fixes 1–3 are 23-only (22 still builds
+openmp/compiler-rt in projects mode), and flang 22 needs none of
+the flang fixes above (module layout and allocator unchanged in
+22).
+
 With those, aarch64 libllvm+flang 23.1.7 build and install cleanly
 on device (C/C++/OpenMP/ASAN/Fortran verified). Happy to rebase
-onto 22 once #29045 lands and update this PR to 23.1.7 with these
-fixes if useful — or open a separate PR if you prefer.
+onto 22 once #29045 lands (with fix 4 applied there too) and
+update this PR to 23.1.7 with these fixes if useful — or open a
+separate PR if you prefer.
 
 (Investigated with AI assistance; all results above are from
 on-device and CI builds of the patched recipes.)
