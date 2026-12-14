@@ -1,4 +1,6 @@
-Draft comment for termux-packages#32727 (not posted; needs user confirmation)
+Posted 2026-12-14 on termux-packages#32727:
+https://github.com/termux/termux-packages/pull/32727#issuecomment-7700310909
+(original draft below)
 
 ---
 
