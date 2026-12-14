@@ -427,6 +427,15 @@ the new llvm-* tools; strays (`llubi`, `yaml2macho-core`) land in
 the main libllvm deb harmlessly. Docs-man targets, LLDB python
 args, MLIR aggregate option all verified still present in 23.1.7.
 Undefined-symbol massage checks are warn-by-default in this recipe.
+PR CI (14 Dec) exposed one more, on arm only: compiler-rt builtins
+VFP assembly fails under `-mfloat-abi=soft` (the `__ARM_FP` check
+runs with `CMAKE_C_FLAGS`, where the Android default is softfp, so
+VFP sources are kept, but TARGET flags use soft and the assembler
+rejects FP registers). Fix: per-source
+`-mfpu=vfpv3-d16 -mfloat-abi=softfp` for the VFP assembly files
+(`compiler-rt-lib-builtins-arm-vfp-softfp.patch`, validated locally
+with the exact CI flag order); same fix applies to 22.1.8 arm
+builds on the current NDK toolchain.
 
 4. **Per-target runtime dir layout mismatch** (caught by extracted-deb
    test of the first successful build, run 48967197706): the LLVM 23

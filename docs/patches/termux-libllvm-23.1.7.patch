@@ -259,6 +259,29 @@ index 4e705d0..7165a3e 100644
  @@ -5370,6 +5370,12 @@
     Visibility<[ClangOption, FlangOption]>,
     HelpText<"Add -rpath with architecture-specific resource directory to the linker flags. "
+diff --git a/packages/libllvm/compiler-rt-lib-builtins-arm-vfp-softfp.patch b/packages/libllvm/compiler-rt-lib-builtins-arm-vfp-softfp.patch
+new file mode 100644
+index 0000000..bf7c72d
+--- /dev/null
++++ b/packages/libllvm/compiler-rt-lib-builtins-arm-vfp-softfp.patch
+@@ -0,0 +1,17 @@
++diff --git a/compiler-rt/lib/builtins/CMakeLists.txt b/compiler-rt/lib/builtins/CMakeLists.txt
++--- a/compiler-rt/lib/builtins/CMakeLists.txt
+++++ b/compiler-rt/lib/builtins/CMakeLists.txt
++@@ -700,6 +700,13 @@
++   ${arm_Thumb1_VFPv2_SP_SOURCES}
++   ${arm_Thumb1_icache_SOURCES}
++ )
+++# VFP helper assembly needs FP registers usable: build it softfp+vfpv3-d16
+++# even though the arm target flags are -mfloat-abi=soft (the __ARM_FP
+++# configure check runs with CMAKE_C_FLAGS, where the Android target
+++# default is softfp, so these sources are kept but fail to assemble
+++# under soft).
+++set_source_files_properties(${arm_Thumb1_VFPv2_DP_SOURCES} ${arm_Thumb1_VFPv2_SP_SOURCES} ${arm_Thumb1_SjLj_EH_SOURCES}
+++  PROPERTIES COMPILE_FLAGS "-mfpu=vfpv3-d16 -mfloat-abi=softfp")
++ 
++ # base functionality for Arm Targets prior to Arm v7-a and Armv6-m such as v6,
++ # v5t, v4t
 diff --git a/packages/libllvm/libcompiler-rt.subpackage.sh b/packages/libllvm/libcompiler-rt.subpackage.sh
 index 2c3f4cc..e7cd256 100644
 --- a/packages/libllvm/libcompiler-rt.subpackage.sh
