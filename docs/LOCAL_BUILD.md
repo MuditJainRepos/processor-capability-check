@@ -490,7 +490,12 @@ post_make_install layout updates in the same overlay:
 `libflang_rt.runtime.a` is located by name (per-target resource
 layout in 23), and module sources are copied from
 `flang-rt/lib/runtime/*.f90` (`flang/module/` was removed in the
-flang-rt split).
+flang-rt split). Outcome: flang build run 49128535662 succeeded
+(00:09 IST 14 Dec); extracted-deb test passes end-to-end —
+deb postinst carries the `-I` flags, module sources carry the
+rewritten include, all 13 postinst modules generate, and a
+Fortran hello using `ieee_arithmetic` compiles/links/runs.
+`dpkg` install on the phone is the remaining step.
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
