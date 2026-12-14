@@ -262,9 +262,13 @@ build-mfac-patched.yml on this branch).
 
 ## 12. Wants / open items (next steps, in dependency order)
 
-1. Await replies: ggml PR #34420 (maintainer on apiVersion gate form),
-   Mesa #17241 (dev opinions on gen3 scope / descriptor approach /
-   spirv hard-fail). No duplicate issues; reply only via user.
+1. Await replies: ggml PR #34420 (maintainer on apiVersion gate form;
+   still no reply at last check 2026-12-12). Mesa #17241: REPLIED
+   2026-12-11 (pixelcluster) — using unadvertised functionality is
+   app-side UB, Mesa will not guard it (hard-fail question closed);
+   Turnip storageBuffer8BitAccess support itself "a different story"
+   (gen3 patch direction not dismissed). No duplicate issues; reply
+   only via user.
 2. If Mesa devs agree with patch approach: TUR PR for MFAC patch
    (tur/mfac-mesa/0023-*.patch from docs/patches/) and/or Mesa MR for
    upstream (gen3 enable + slot logic). Needs user confirmation per step.
@@ -272,9 +276,9 @@ build-mfac-patched.yml on this branch).
    (b) 8-bit quant gate PR (e62908a, tested; separate PR from #34420),
    (c) support #33922 (int-dot gate) rather than duplicating it.
 4. Publication-grade bench of combined correct stack (patched Mesa +
-   int-dot gate/off) vs CPU all-variants: cooled interleaved protocol
-   (-p 512 -n 128 -t 4 -r 3, rotations, cooldowns) in bench/RESULTS.md
-   style. Single-run numbers exist (pp130.9/tg41.5) — not yet medians.
+   int-dot gate/off) vs CPU all-variants: DONE 2026-12-12 (see
+   section 15): medians pp 128.72/tg 31.19 (GPU hybrid) vs
+   92.80/30.50 (CPU) — prompt win real, decode equal within noise.
 5. Decode-speed root causes not yet pursued (per #33929): q4_0 repack
    for Turnip a6xx, command-buffer reuse (#34011), --prio thread pinning,
    lm_head maxStorageBufferRange split (our lm_head: check size vs
@@ -319,6 +323,66 @@ build-mfac-patched.yml on this branch).
 - Mesa patch hardware support validated only on Adreno 650/gen3 via
   MFAC build; gen4/other a6xx scope untested. Full tbo suite still
   aborts device-lost at large shapes (cause not isolated).
-- Combined-stack bench numbers are single runs, not protocol medians.
+- Combined-stack bench numbers were single runs at first dump;
+  protocol medians now exist (section 15) — prompt gain real,
+  decode within noise. Still single-device/single-model.
 - Stock-loader failure mechanism proven by dlopen error text; exact
   stub contents beyond symbol list not fully reverse-engineered.
+
+---
+
+## 15. Update 2026-12-13/14: LLVM 23.1.7 + Flang installed; 22.1.8 validated
+
+Full detail in `docs/LOCAL_BUILD.md` (LLVM 23 section).
+Artifacts: `docs/patches/termux-libllvm-23.1.7.patch`,
+`docs/patches/termux-flang-23.1.7.patch`,
+`docs/patches/termux-flang-buildsh-23.patch`,
+`docs/patches/termux-libllvm-22.1.8.patch`, workflows
+`build-libllvm23.yml`, `build-flang23.yml`, `build-libllvm22.yml`,
+`build-flang22.yml`, diag harness `docs/llvm23/diag-runtimes-configure.sh`
+(variants A–N), `docs/llvm23/test-clang23.sh`,
+`docs/llvm23/install-libllvm-debs.sh`,
+`docs/llvm23/standalone-runtimes-plan.md` (fallback, not needed),
+`docs/llvm23/upstream-comment-draft.md` (HELD, not posted),
+`docs/llvm23/mesa-bench-2026-12-12.md`.
+
+- **Toolchain outcome:** Termux libllvm+flang bumped 21.1.8 →
+  23.1.7 directly (local only, no upstream PR). Four root causes
+  in the bootstrapping-runtimes path (resource-dir injection;
+  generated omp.h location; system name/version/processor
+  forwarding; per-target runtime-dir layout) plus three flang
+  fixes (wrapper -cpp target loss, forced default/host triple,
+  posix_memalign below API 28 + module-source/include paths).
+  Each isolated in the Docker diag harness before recipe changes.
+  Installed and verified on device: clang/clang++/lld/llvm-config
+  23.1.7, OpenMP (8 threads), C++23, ASAN, Fortran hello with
+  ieee_arithmetic (postinst generates all 13 modules).
+- **22.1.8 side-build (validated, NOT installed):** based on
+  termux#29045 + PER_TARGET fix only. Libllvm builds and passes
+  extracted tests; flang builds and passes extracted postinst+
+  hello tests with no 23-specific patches. Key transfer finding:
+  PER_TARGET fix is also required by #29045 (22 driver already
+  per-target; CI never links with the built compiler).
+- **Benchmarks:** compile-time parity 23 vs 21 (synthetic TU
+  2.43s vs 2.30s; arg.cpp 27.13s vs 26.79s medians); runtime
+  microbench 1.82s vs 1.87s; llama.cpp A/B (all-variants,
+  interleaved cooled): pp 83.08 vs 82.36, tg 33.16 vs 24.34
+  (medians; tg ranges overlap — suggestive, not conclusive);
+  flang vs gfortran15-in-proot: compile parity 0.66s vs 0.68s,
+  runtime 0.78s vs 1.23s (libm/proot confounds noted).
+- **Mesa protocol bench (want #4, done):** GPU hybrid pp128.72/
+  tg31.19 vs CPU pp92.80/tg30.50 medians; PPL gate 1.0277.
+- **Faster CI research:** Blacksmith/WarpBuild drop-in runners
+  (~2x, 16-core ~35–50min builds est.), GitHub larger runners
+  org-only, Cirrus shutting down, sccache for iteration retries.
+  Not adopted yet (current builds are free standard runners).
+- **Cleanup:** official LLVM23 extract in proot deleted (12G),
+  staging deb copies/root trees deleted; ~15G free at last check.
+  Kept: bench build trees, proot Ubuntu container (Clang 22 +
+  GFortran 15 apt-installed), Mesa test roots, all logs/evidence.
+
+Open items unchanged except as noted in section 12 updates:
+ggml #34420 maintainer reply; Mesa patch upstreaming decision;
+Termux #32727 draft comment held local-only; decode-latency,
+test-backend-ops completion, PGO, vulkan-loader packaging remain
+unstarted.
