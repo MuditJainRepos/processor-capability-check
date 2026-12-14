@@ -393,3 +393,12 @@ rebased onto current upstream master, pushed to
 MuditJainRepos/termux-packages, and PRs raised:
 #34224 (22.1.8 + PER_TARGET fix, based on #29045) and #34225
 (23.1.7 with all fixes). Awaiting maintainer review/CI.
+Follow-ups posted 2026-12-14: pointer comment on termux#29045
+(PER_TARGET fix in #34224 cherry-pickable; issuecomment-7701459097)
+and upstream llvm-project issue #252289 (flang-rt aligned_alloc
+on Android API<28, posix_memalign fix; precedent #75718).
+Later same day: duplicate PR #34224 closed, both findings
+comments (#32727 + first #29045 note) deleted, replaced by one
+consolidated comment on #29045 (issuecomment-7701970444)
+presenting the PER_TARGET fix for cherry-picking; #34225
+(23.1.7) remains open.

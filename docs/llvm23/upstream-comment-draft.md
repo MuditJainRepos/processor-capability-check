@@ -1,6 +1,4 @@
-Posted 2026-12-14 on termux-packages#32727:
-https://github.com/termux/termux-packages/pull/32727#issuecomment-7700310909
-(original draft below)
+Posted 2026-12-14 on termux-packages#32727 (issuecomment-7700310909), then deleted same day and replaced by a consolidated comment on #29045 (issuecomment-7701970444) after closing duplicate PR #34224. Original draft below.
 
 ---
 
