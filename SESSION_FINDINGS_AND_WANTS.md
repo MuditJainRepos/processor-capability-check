@@ -386,3 +386,10 @@ ggml #34420 maintainer reply; Mesa patch upstreaming decision;
 Termux #32727 draft comment held local-only; decode-latency,
 test-backend-ops completion, PGO, vulkan-loader packaging remain
 unstarted.
+
+Postscript (2026-12-14 19:11 IST): findings comment posted on
+termux#32727 (issuecomment-7700310909), then both branches
+rebased onto current upstream master, pushed to
+MuditJainRepos/termux-packages, and PRs raised:
+#34224 (22.1.8 + PER_TARGET fix, based on #29045) and #34225
+(23.1.7 with all fixes). Awaiting maintainer review/CI.
