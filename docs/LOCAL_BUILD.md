@@ -436,6 +436,19 @@ rejects FP registers). Fix: per-source
 (`compiler-rt-lib-builtins-arm-vfp-softfp.patch`, validated locally
 with the exact CI flag order); same fix applies to 22.1.8 arm
 builds on the current NDK toolchain.
+PR CI also failed i686/x86_64 in i386 builtins (`divxc3.c`: unknown
+`xf_float`). Root cause: per-target runtimes builds construct the
+default triple as linux (e.g. `i686-unknown-linux-gnu`), so
+compiler-rt's top level never sets `ANDROID` from the triple and
+the `if(NOT ANDROID)` gates wrongly include the 80-bit long double
+sources that cannot compile on Android. Fix: detect Android from
+any variable the sub-build sets (`ANDROID_PLATFORM_LEVEL`, system
+name, triples) and gate all three x86 appends on it
+(`compiler-rt-lib-builtins-android-x86-gate.patch`; validated by
+direct `divxc3.c` compile failure at API 24 and CMake condition
+evaluation). The branch was also squashed to a single
+`bump(libllvm/flang): 21.1.8 to 23.1.7` commit per maintainer
+request.
 
 4. **Per-target runtime dir layout mismatch** (caught by extracted-deb
    test of the first successful build, run 48967197706): the LLVM 23
