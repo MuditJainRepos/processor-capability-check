@@ -498,7 +498,12 @@ Fortran hello using `ieee_arithmetic` compiles/links/runs.
 Installed via dpkg 07:11 IST 14 Dec: postinst generated all
 13 modules on-device (26 .mod/.f18.mod files), installed
 `flang-new` 23.1.7 compiles/runs the same hello with no extra
-flags. Rollback: dpkg -r flang.
+flags. Rollback: dpkg -r flang. Flang microbench (Fortran
+scalar transcendentals + array loops, -O2): compile medians
+0.66s (flang23 native) vs 0.68s (gfortran15 in proot) — parity;
+runtime medians 0.78s vs 1.23s — flang23 binary faster, though
+confounded by Bionic-vs-glibc libm and proot exec overhead
+(checksums agree).
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
