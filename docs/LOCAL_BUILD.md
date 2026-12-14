@@ -495,7 +495,10 @@ flang-rt split). Outcome: flang build run 49128535662 succeeded
 deb postinst carries the `-I` flags, module sources carry the
 rewritten include, all 13 postinst modules generate, and a
 Fortran hello using `ieee_arithmetic` compiles/links/runs.
-`dpkg` install on the phone is the remaining step.
+Installed via dpkg 07:11 IST 14 Dec: postinst generated all
+13 modules on-device (26 .mod/.f18.mod files), installed
+`flang-new` 23.1.7 compiles/runs the same hello with no extra
+flags. Rollback: dpkg -r flang.
 
 Compile-speed check (installed 23 vs extracted 21.1.8, interleaved,
 same flags/workloads, phone): synthetic 300-template TU medians
