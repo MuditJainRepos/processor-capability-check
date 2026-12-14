@@ -527,6 +527,20 @@ follow-on build once libllvm 23 debs install cleanly. Subpackage
 includes are glob-heavy; preliminary audit expects LLVM 23's new
 binaries to categorize correctly.
 
+22.1.8 side build (2026-12-14): based on termux#29045's diff
+(version/SHA + Options.td rename + ArchSpec refresh; applies
+cleanly to current master) plus the one transferable 23 fix —
+`LLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON` + libcompiler-rt
+glob/RT_PATH — because the 22 driver already uses the
+per-target runtime-path logic (verified in 22.1.8
+ToolChain.cpp, identical to 23). The runtimes-mode fixes
+(Bugs #1–#3) do not transfer: 22 still builds openmp/compiler-rt
+in projects mode. Flang 22 needs none of the 23 flang fixes
+(module dir still `flang/module`, no `aligned_alloc` branch).
+Recipe: `docs/patches/termux-libllvm-22.1.8.patch`, workflow
+`build-libllvm22.yml`; extracted link test is the arbiter for
+the per-target layout.
+
 Upstream threads checked 2026-12-12 (read-only): Mesa #17241 got a
 reply from pixelcluster — using unadvertised functionality is app-side
 UB and Mesa intentionally does not guard it (closes the hard-fail

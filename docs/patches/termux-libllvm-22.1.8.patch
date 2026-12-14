@@ -1,0 +1,117 @@
+diff --git a/packages/flang/build.sh b/packages/flang/build.sh
+index cb847e0..2c50eca 100644
+--- a/packages/flang/build.sh
++++ b/packages/flang/build.sh
+@@ -3,15 +3,14 @@ TERMUX_PKG_DESCRIPTION="LLVM's Fortran frontend"
+ TERMUX_PKG_LICENSE="Apache-2.0"
+ TERMUX_PKG_LICENSE_FILE="flang/LICENSE.TXT"
+ TERMUX_PKG_MAINTAINER="@termux"
+-TERMUX_PKG_VERSION="21.1.8"
+-TERMUX_PKG_REVISION=3
++TERMUX_PKG_VERSION="22.1.8"
+ TERMUX_PKG_SRCURL=(
+ 	"https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
+ 	"https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/LLVM-${TERMUX_PKG_VERSION}-Linux-X64.tar.xz"
+ )
+ TERMUX_PKG_SHA256=(
+-	4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142
+-	b3b7f2801d15d50736acea3c73982994d025b01c2f035b91ae3b49d1b575732b
++	922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888
++	df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384
+ )
+ TERMUX_PKG_AUTO_UPDATE=false
+ TERMUX_PKG_HOSTBUILD=true
+diff --git a/packages/libllvm/build.sh b/packages/libllvm/build.sh
+index c9f0672..ed7d86e 100644
+--- a/packages/libllvm/build.sh
++++ b/packages/libllvm/build.sh
+@@ -4,9 +4,8 @@ TERMUX_PKG_LICENSE="Apache-2.0, NCSA"
+ TERMUX_PKG_LICENSE_FILE="llvm/LICENSE.TXT"
+ TERMUX_PKG_MAINTAINER="@finagolfin"
+ # Keep flang version and revision in sync when updating (enforced by check in termux_step_pre_configure).
+-TERMUX_PKG_VERSION="21.1.8"
+-TERMUX_PKG_REVISION=3
+-TERMUX_PKG_SHA256=4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142
++TERMUX_PKG_VERSION="22.1.8"
++TERMUX_PKG_SHA256=922f1817a0df7b1489272d18134ee0087a8b068828f87ac63b9861b1a9965888
+ TERMUX_PKG_AUTO_UPDATE=false
+ TERMUX_PKG_SRCURL="https://github.com/llvm/llvm-project/releases/download/llvmorg-${TERMUX_PKG_VERSION}/llvm-project-${TERMUX_PKG_VERSION}.src.tar.xz"
+ TERMUX_PKG_HOSTBUILD=true
+@@ -36,6 +35,7 @@ TERMUX_PKG_EXTRA_CONFIGURE_ARGS="
+ -DCLANG_TOOL_C_INDEX_TEST_BUILD=OFF
+ -DCOMPILER_RT_USE_BUILTINS_LIBRARY=ON
+ -DLLVM_LINK_LLVM_DYLIB=ON
++-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON
+ -DLLDB_ENABLE_PYTHON=ON
+ -DLLDB_PYTHON_RELATIVE_PATH=lib/python${TERMUX_PYTHON_VERSION}/site-packages
+ -DLLDB_PYTHON_EXE_RELATIVE_PATH=bin/python${TERMUX_PYTHON_VERSION}
+diff --git a/packages/libllvm/clang-include-clang-Driver-Options.td.patch b/packages/libllvm/clang-include-clang-Options-Options.td.patch
+similarity index 89%
+rename from packages/libllvm/clang-include-clang-Driver-Options.td.patch
+rename to packages/libllvm/clang-include-clang-Options-Options.td.patch
+index 4e705d0..7165a3e 100644
+--- a/packages/libllvm/clang-include-clang-Driver-Options.td.patch
++++ b/packages/libllvm/clang-include-clang-Options-Options.td.patch
+@@ -1,7 +1,7 @@
+-diff --git a/clang/include/clang/Driver/Options.td b/clang/include/clang/Driver/Options.td
++diff --git a/clang/include/clang/Options/Options.td b/clang/include/clang/Options/Options.td
+ index 59e1337599b2..656545555349 100644
+---- a/clang/include/clang/Driver/Options.td
+-+++ b/clang/include/clang/Driver/Options.td
++--- a/clang/include/clang/Options/Options.td
+++++ b/clang/include/clang/Options/Options.td
+ @@ -5370,6 +5370,12 @@
+    Visibility<[ClangOption, FlangOption]>,
+    HelpText<"Add -rpath with architecture-specific resource directory to the linker flags. "
+diff --git a/packages/libllvm/libcompiler-rt.subpackage.sh b/packages/libllvm/libcompiler-rt.subpackage.sh
+index 2c3f4cc..c38348d 100644
+--- a/packages/libllvm/libcompiler-rt.subpackage.sh
++++ b/packages/libllvm/libcompiler-rt.subpackage.sh
+@@ -7,7 +7,7 @@ include/sanitizer/
+ include/xray/
+ lib/clang/*/bin/asan_device_setup
+ lib/clang/*/bin/hwasan_symbolize
+-lib/clang/*/lib/linux/
++lib/clang/*/lib/*/
+ lib/clang/*/share/asan_ignorelist.txt
+ lib/clang/*/share/cfi_ignorelist.txt
+ lib/clang/*/share/hwasan_ignorelist.txt
+@@ -21,7 +21,7 @@ TERMUX_SUBPKG_CONFLICTS="libllvm (<< 21.1.3), ndk-multilib (<< 23b-6)"
+ 
+ termux_step_create_subpkg_debscripts() {
+ 	local RT_OPT_DIR="$TERMUX_PREFIX/opt/ndk-multilib/cross-compiler-rt"
+-	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/linux"
++	local RT_PATH="$TERMUX_PREFIX/lib/clang/${TERMUX_PKG_VERSION%%.*}/lib/${CCTERMUX_HOST_PLATFORM/-/-unknown-}"
+ 
+ 	cat <<- EOF > ./triggers
+ 	interest-noawait $RT_OPT_DIR
+diff --git a/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch b/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
+index b4f31b5..376409a 100644
+--- a/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
++++ b/packages/libllvm/lldb-source-Utility-ArchSpec.cpp.patch
+@@ -1,16 +1,14 @@
+-diff --git a/lldb/source/Utility/ArchSpec.cpp b/lldb/source/Utility/ArchSpec.cpp
+-index c7b56a8385f7..01887e37eb38 100644
+ --- a/lldb/source/Utility/ArchSpec.cpp
+ +++ b/lldb/source/Utility/ArchSpec.cpp
+-@@ -198,7 +198,11 @@ static const CoreDefinition g_core_definitions[] = {
+-      "i486"},
+-     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
+-      ArchSpec::eCore_x86_32_i486sx, "i486sx"},
++@@ -206,7 +206,11 @@ static constexpr const CoreDefinition g_core_definitions[] = {
++      ArchSpec::eCore_sparc9_generic, "sparcv9"},
++ 
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i386,
+ +#ifndef __ANDROID__
+-     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i686,
++      "i386"},
+ +#else
+-+    {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i386,
+++     "i686"},
+ +#endif
+-      "i686"},
+- 
+-     {eByteOrderLittle, 8, 1, 15, llvm::Triple::x86_64,
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i486,
++      "i486"},
++     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86,
