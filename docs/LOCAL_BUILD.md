@@ -448,7 +448,13 @@ name, triples) and gate all three x86 appends on it
 direct `divxc3.c` compile failure at API 24 and CMake condition
 evaluation). The branch was also squashed to a single
 `bump(libllvm/flang): 21.1.8 to 23.1.7` commit per maintainer
-request.
+request. Next 32-bit layer: interception's OFF_T check ran
+unconditionally on Android, failing with `_FILE_OFFSET_BITS=64`
+(LFS64 `off_t` is 8 bytes vs internal `OFF_T` 4 bytes on ILP32).
+Fix: drop the `SANITIZER_ANDROID` clause so the check depends
+only on `_FILE_OFFSET_BITS`
+(`compiler-rt-lib-interception-android-lfs64.patch`,
+snippet-proven).
 
 4. **Per-target runtime dir layout mismatch** (caught by extracted-deb
    test of the first successful build, run 48967197706): the LLVM 23

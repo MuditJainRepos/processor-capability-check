@@ -341,6 +341,24 @@ index 0000000..bf7c72d
 + 
 + # base functionality for Arm Targets prior to Arm v7-a and Armv6-m such as v6,
 + # v5t, v4t
+diff --git a/packages/libllvm/compiler-rt-lib-interception-android-lfs64.patch b/packages/libllvm/compiler-rt-lib-interception-android-lfs64.patch
+new file mode 100644
+index 0000000..ae300f0
+--- /dev/null
++++ b/packages/libllvm/compiler-rt-lib-interception-android-lfs64.patch
+@@ -0,0 +1,12 @@
++diff --git a/compiler-rt/lib/interception/interception_type_test.cpp b/compiler-rt/lib/interception/interception_type_test.cpp
++--- a/compiler-rt/lib/interception/interception_type_test.cpp
+++++ b/compiler-rt/lib/interception/interception_type_test.cpp
++@@ -40,7 +40,7 @@
++ // The following are the cases when pread (and friends) is used instead of
++ // pread64. In those cases we need OFF_T to match off_t. We don't care about the
++ // rest (they depend on _FILE_OFFSET_BITS setting when building an application).
++-#if !SANITIZER_WINDOWS && (SANITIZER_ANDROID || !defined _FILE_OFFSET_BITS || \
+++#if !SANITIZER_WINDOWS && (!defined _FILE_OFFSET_BITS || \
++                            _FILE_OFFSET_BITS != 64)
++ COMPILER_CHECK(sizeof(::OFF_T) == sizeof(off_t));
++ #endif
 diff --git a/packages/libllvm/libcompiler-rt.subpackage.sh b/packages/libllvm/libcompiler-rt.subpackage.sh
 index 2c3f4cc..e7cd256 100644
 --- a/packages/libllvm/libcompiler-rt.subpackage.sh
